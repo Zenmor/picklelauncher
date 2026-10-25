@@ -376,6 +376,8 @@ set(MINECRAFT_SOURCES
     # Minecraft skins
     minecraft/skins/CapeChange.cpp
     minecraft/skins/CapeChange.h
+    minecraft/skins/CapeList.cpp
+    minecraft/skins/CapeList.h
     minecraft/skins/SkinUpload.cpp
     minecraft/skins/SkinUpload.h
     minecraft/skins/SkinDelete.cpp

@@ -105,6 +105,14 @@ void ImportPage::updateState()
     }
     if (ui->modpackEdit->hasAcceptableInput()) {
         QString input = ui->modpackEdit->text().trimmed();
+
+        // Detect CurseForge 7-day share links and rewrite them to the API endpoint
+        static const QString flameSharePrefix = QStringLiteral("https://www.curseforge.com/minecraft/share/");
+        if (input.startsWith(flameSharePrefix)) {
+            input.remove(0, flameSharePrefix.length());
+            input.prepend("https://api.curseforge.com/v1/shared-profile/");
+        }
+
         auto url = QUrl::fromUserInput(input);
         if (url.isLocalFile()) {
             // FIXME: actually do some validation of what's inside here... this is fake AF
