@@ -73,18 +73,10 @@ InstanceRecord recordOf(BaseInstance& instance)
     record.name = instance.name();
     record.packVersion = instance.getManagedPackVersionName();
 
-    const auto versions = componentVersions(instance);
-    record.minecraftVersion = versions.value(MinecraftUid);
-    // without the Minecraft version the components could not be read, so no loader is known either
-    if (!record.minecraftVersion.isEmpty()) {
-        for (const auto& uid : LoaderUids) {
-            if (versions.contains(uid)) {
-                record.loaderUid = uid;
-                record.loaderVersion = versions.value(uid);
-                break;
-            }
-        }
-    }
+    const auto versions = versionsOf(instance);
+    record.minecraftVersion = versions.minecraft;
+    record.loaderUid = versions.loaderUid;
+    record.loaderVersion = versions.loaderVersion;
 
     record.firstLaunchMs = instance.firstLaunch();
     record.lastLaunchMs = instance.lastLaunch();
@@ -95,6 +87,24 @@ InstanceRecord recordOf(BaseInstance& instance)
 }
 
 }  // namespace
+
+Versions versionsOf(BaseInstance& instance)
+{
+    Versions out;
+    const auto versions = componentVersions(instance);
+    out.minecraft = versions.value(MinecraftUid);
+    // without the Minecraft version the components could not be read, so no loader is known either
+    if (!out.minecraft.isEmpty()) {
+        for (const auto& uid : LoaderUids) {
+            if (versions.contains(uid)) {
+                out.loaderUid = uid;
+                out.loaderVersion = versions.value(uid);
+                break;
+            }
+        }
+    }
+    return out;
+}
 
 Details collect(InstanceList& instances, const QString& rowKey, const QString& rowName)
 {

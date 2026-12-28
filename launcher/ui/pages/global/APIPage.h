@@ -39,6 +39,8 @@
 
 #include <QWidget>
 
+#include "Application.h"
+#include "settings/SettingsObject.h"
 #include "ui/pages/BasePage.h"
 
 namespace Ui {
@@ -56,6 +58,7 @@ class APIPage : public QWidget, public BasePage {
     QIcon icon() const override { return QIcon::fromTheme("worlds"); }
     QString id() const override { return "apis"; }
     QString helpPage() const override { return "APIs"; }
+    bool shouldDisplay() const override { return APPLICATION->settings()->get("ShowAdvancedSettings").toBool(); }  // pickle-library
     virtual bool apply() override;
     void retranslate() override;
 

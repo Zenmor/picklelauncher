@@ -43,6 +43,7 @@
 #include <memory>
 
 #include <QMainWindow>
+#include <QPointer>  // pickle-library
 #include <QProcess>
 #include <QTimer>
 
@@ -54,6 +55,8 @@ class NewsChecker;
 class QToolButton;
 class InstanceProxyModel;
 class LabeledToolButton;
+class LibraryShell;    // pickle-library
+class InstanceWindow;  // pickle-library
 class QLabel;
 class MinecraftLauncher;
 class BaseProfilerFactory;
@@ -81,6 +84,12 @@ class MainWindow : public QMainWindow {
     void updatesAllowedChanged(bool allowed);
 
     void processURLs(QList<QUrl> urls);
+
+    // pickle-library: the instance window as a page of the library, one at a time. prepareInstancePage leaves Settings and closes
+    // another instance's page; it returns the parent for the new page, or nullptr when the window is hidden or a page refused to close.
+    QWidget* prepareInstancePage(const QString& instanceId);
+    void showInstancePage(InstanceWindow* window);
+
    signals:
     void isClosing();
 
@@ -238,6 +247,12 @@ class MainWindow : public QMainWindow {
     QToolButton* newsLabel = nullptr;
     QLabel* m_statusLeft = nullptr;
     QLabel* m_statusCenter = nullptr;
+    LibraryShell* m_library = nullptr;       // pickle-library
+    class SettingsPage* m_settingsPage = nullptr;  // pickle-library: Settings as a page of the window
+    void showLibraryPage(QWidget* page, QAction* action);  // pickle-library: nullptr = the library
+    QAction* m_quickplayAction = nullptr;  // pickle-library
+    QAction* m_libraryAction = nullptr;    // pickle-library: the nav bar's Library page
+    QPointer<InstanceWindow> m_instancePage;  // pickle-library: the instance page in the library's stack
     LabeledToolButton* changeIconButton = nullptr;
     LabeledToolButton* renameButton = nullptr;
     QToolButton* helpMenuButton = nullptr;

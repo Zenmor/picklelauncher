@@ -12,9 +12,20 @@
 
 #include "PlaytimeDetails.h"
 
+class BaseInstance;
 class InstanceList;
 
 namespace PlaytimeDetails {
+
+/** Minecraft version and the first known mod loader of an instance. Empty strings when they cannot be read. */
+struct Versions {
+    QString minecraft;
+    QString loaderUid;  // see loaderName(); empty: no loader
+    QString loaderVersion;
+};
+
+/** Reads the versions of one instance the same read-only way collect() does (also used by the library view). */
+Versions versionsOf(BaseInstance& instance);
 
 /**
  * Details of the row with the given key (PlaytimeBreakdown::Row::key). The instances are the same ones that

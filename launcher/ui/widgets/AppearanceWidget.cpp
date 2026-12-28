@@ -45,11 +45,17 @@
 
 #include <Application.h>
 #include "settings/SettingsObject.h"
+#include "ui/themes/PickleThemeOptions.h"  // pickle
 
 AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
     : QWidget(parent), m_ui(new Ui::AppearanceWidget), m_themesOnly(themesOnly)
 {
     m_ui->setupUi(this);
+    PickleThemeOptions::addRows(this, m_ui->gridLayout, 2);  // pickle: Accent Color and Background, with the Pickle theme
+    // pickle-library: one theme and one icon set; the accent color and background above are the choice
+    for (QWidget* hidden : std::initializer_list<QWidget*>{ m_ui->iconsLabel, m_ui->iconsComboBox, m_ui->iconsFolder, m_ui->widgetStyleLabel,
+                                                           m_ui->widgetStyleComboBox, m_ui->widgetStyleFolder, m_ui->reloadThemesButton })
+        hidden->hide();
 
     m_ui->catPreview->setGraphicsEffect(new QGraphicsOpacityEffect(this));
 
@@ -64,6 +70,7 @@ AppearanceWidget::AppearanceWidget(bool themesOnly, QWidget* parent)
         m_ui->catPreview->hide();
         loadThemeSettings();
     } else {
+        PickleThemeOptions::addLibraryRows(this, m_ui->gridLayout, 2);  // pickle-library: Show Jump In and its cards, not in the setup wizard
         loadSettings();
         loadThemeSettings();
 

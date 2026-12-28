@@ -37,6 +37,8 @@
 
 #include <QWidget>
 
+#include "Application.h"
+#include "settings/SettingsObject.h"
 #include "ui/pages/BasePage.h"
 
 namespace Ui {
@@ -61,6 +63,7 @@ class ExternalToolsPage : public QWidget, public BasePage {
     }
     QString id() const override { return "external-tools"; }
     QString helpPage() const override { return "Tools"; }
+    bool shouldDisplay() const override { return APPLICATION->settings()->get("ShowAdvancedSettings").toBool(); }  // pickle-library
     virtual bool apply() override;
     void retranslate() override;
 

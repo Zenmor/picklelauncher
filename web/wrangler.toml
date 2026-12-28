@@ -1,0 +1,20 @@
+name = "pickle-web"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = false
+routes = [{ pattern = "pickle.zenmor.xyz", custom_domain = true }]
+
+[assets]
+directory = "public"
+
+# deploy with wrangler.local.toml (not committed): this file with the real database id
+[[d1_databases]]
+binding = "DB"
+database_name = "pickle-web-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# links one address can create
+[[ratelimits]]
+name = "CREATE_LIMIT"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }

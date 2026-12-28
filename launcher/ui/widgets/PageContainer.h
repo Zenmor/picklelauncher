@@ -93,6 +93,7 @@ class PageContainer : public QWidget, public BasePageContainer {
     void changeEvent(QEvent*) override;
 
     void hidePageList() { m_pageList->hide(); }
+    void hideHeader() { m_header->hide(); }  // pickle-library: the instance page's tabs name the page
 
    private:
     void createUI();

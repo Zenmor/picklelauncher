@@ -69,7 +69,7 @@ void VisualGroup::update()
             if (currentRow >= rows.size()) {
                 currentRow = rows.size() - 1;
             }
-            offsetFromTop += maxRowHeight + 5;
+            offsetFromTop += maxRowHeight + view->spacing();  // pickle-library: was 5; list rows touch (spacing 0)
             positionInRow = 0;
             maxRowHeight = 0;
         }
@@ -144,14 +144,15 @@ void VisualGroup::drawHeader(QPainter* painter, const QStyleOptionViewItem& opti
     QRect optRect = option.rect;
     optRect.setTop(optRect.top() + 7);
     QFont font(QApplication::font());
-    font.setBold(true);
+    font.setPixelSize(13);  // pickle-library: the mockup's 13 px semibold header
+    font.setWeight(QFont::DemiBold);
     const QFontMetrics fontMetrics = QFontMetrics(font);
     painter->setFont(font);
 
     QPen pen;
     pen.setWidth(2);
     QColor penColor = option.palette.text().color();
-    penColor.setAlphaF(0.6f);
+    penColor.setAlphaF(0.75f);  // pickle-library: #b4bac1 on the Pickle ground
     pen.setColor(penColor);
     painter->setPen(pen);
     painter->setRenderHint(QPainter::Antialiasing);
@@ -160,11 +161,17 @@ void VisualGroup::drawHeader(QPainter* painter, const QStyleOptionViewItem& opti
     const int arrowOffsetLeft = fontMetrics.height() / 2 + 7;
     const int textOffsetLeft = arrowOffsetLeft * 2;
     const int centerHeight = optRect.top() + fontMetrics.height() / 2;
-    const QString& textToDraw = text.isEmpty() ? QObject::tr("Ungrouped") : text;
+    // pickle-library: the group name is followed by how many instances it holds
+    qsizetype itemCount = 0;
+    for (const auto& row : rows)
+        itemCount += row.items.size();
+    const QString groupName = text.isEmpty() ? QObject::tr("Ungrouped") : text;
+    const QString countText = QString::number(itemCount);
+    const QString textToDraw = groupName + QStringLiteral("  ") + countText;  // for the line start below
 
     // BEGIN: arrow
     {
-        constexpr int arrowSize = 6;
+        constexpr int arrowSize = 4;  // pickle-library: smaller, like the mockup
         QPolygon arrowPolygon;
         if (collapsed) {
             arrowPolygon << QPoint(arrowOffsetLeft - arrowSize / 2, centerHeight - arrowSize)
@@ -188,7 +195,13 @@ void VisualGroup::drawHeader(QPainter* painter, const QStyleOptionViewItem& opti
         textRect.setHeight(fontMetrics.height());
         textRect.setRight(textRect.right() - 7);
 
-        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, textToDraw);
+        // pickle-library: muted name, dimmer count
+        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, groupName);
+        QColor countColor = option.palette.text().color();
+        countColor.setAlphaF(0.4f);
+        painter->setPen(countColor);
+        textRect.setLeft(textRect.left() + fontMetrics.horizontalAdvance(groupName + QStringLiteral("  ")));
+        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, countText);
     }
     // END: text
 
@@ -215,10 +228,13 @@ int VisualGroup::totalHeight() const
     return headerHeight() + contentHeight();
 }
 
-int VisualGroup::headerHeight()
+int VisualGroup::headerHeight() const
 {
+    if (!view->m_groupHeadersVisible)  // pickle-library
+        return 0;
     QFont font(QApplication::font());
-    font.setBold(true);
+    font.setPixelSize(13);  // pickle-library: as in drawHeader
+    font.setWeight(QFont::DemiBold);
     QFontMetrics fontMetrics(font);
 
     const int height = fontMetrics.height() + 1 /* 1 pixel-width gradient */

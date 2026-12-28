@@ -20,6 +20,10 @@
 #include <QScrollBar>
 #include <QStyledItemDelegate>
 
+#include "Application.h"                // pickle-library
+#include "settings/SettingsObject.h"    // pickle-library
+#include "ui/themes/PickleColors.h"    // pickle-library
+
 class BasePage;
 const int pageIconSize = 24;
 
@@ -55,6 +59,11 @@ class PageModel : public QAbstractListModel {
                 if (icon.isNull())
                     icon = m_emptyIcon;
                 // HACK: fixes icon stretching on windows. TODO: report Qt bug for this
+                // pickle-library: with the Pickle icon theme the sidebar icons take the nav colors (muted, light when selected);
+                // except the Version page, whose icon is the instance's own picture
+                if (m_pages.at(index.row())->id() != QLatin1String("version") &&
+                    APPLICATION->settings()->get("IconTheme").toString() == QLatin1String("pickle"))
+                    return PickleColors::tinted(QIcon(icon.pixmap(QSize(48, 48))));
                 return QIcon(icon.pixmap(QSize(48, 48)));
             }
         }

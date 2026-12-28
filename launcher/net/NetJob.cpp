@@ -43,6 +43,8 @@
 #include "Application.h"
 #include "settings/SettingsObject.h"
 #include "ui/dialogs/NetworkJobFailedDialog.h"
+
+#include <QApplication>  // pickle-library
 #endif
 
 NetJob::NetJob(QString job_name, QNetworkAccessManager* network, int max_concurrent) : ConcurrentTask(job_name), m_network(network)
@@ -174,7 +176,12 @@ void NetJob::emitFailed(QString reason)
     if (APPLICATION_DYN && m_ask_retry && m_manual_try < APPLICATION->settings()->get("NumberOfManualRetries").toInt() && isOnline()) {
         m_manual_try++;
         auto failed = getFailedActions();
-        auto dialog = new NetworkJobFailedDialog(objectName(), m_try, m_done.size(), failed.size(), nullptr);
+        // pickle-library: the main window as the parent, so the question shows inside it (DialogHost) instead of as a window of its own
+        QWidget* parent = nullptr;
+        for (QWidget* window : QApplication::topLevelWidgets())
+            if (window->inherits("MainWindow") && window->isVisible())
+                parent = window;
+        auto dialog = new NetworkJobFailedDialog(objectName(), m_try, m_done.size(), failed.size(), parent);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
 
         for (const auto& request : failed) {

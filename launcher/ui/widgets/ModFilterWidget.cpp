@@ -195,7 +195,17 @@ ModFilterWidget::~ModFilterWidget()
 void ModFilterWidget::loadVersionList()
 {
     m_version_list = APPLICATION->metadataIndex()->get("net.minecraft");
-    if (!m_version_list->isLoaded()) {
+    // pickle-library: without an instance (the Browse stores) there is no version to tick, so the list loads in the background and
+    // fills the menu when it arrives; waiting here held the whole Browse page up to 4 s on a slow connection
+    if (!m_instance && !m_version_list->isLoaded()) {
+        auto task = m_version_list->getLoadTask();
+        connect(task.get(), &Task::failed, this, [this] {
+            ui->versions->setEnabled(false);
+            ui->showAllVersions->setEnabled(false);
+        });
+        if (!task->isRunning())
+            task->start();
+    } else if (!m_version_list->isLoaded()) {
         QEventLoop load_version_list_loop;
 
         QTimer time_limit_for_list_load;

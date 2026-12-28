@@ -792,6 +792,27 @@ bool loadIconFile(const Mod& mod, QPixmap* pixmap)
 
 }  // namespace ModUtils
 
+namespace {
+// pickle-perf: the icon of a parsed mod, read, decoded and scaled on the parse task's thread. ModUtils::loadIconFile
+// makes a QPixmap (UI thread only) and ran when a row was first painted, opening the jar on the UI thread.
+QImage readIconImage(const Mod& mod)
+{
+    QByteArray data;
+    if (mod.type() == ResourceType::FOLDER) {
+        QFile file(FS::PathCombine(mod.fileinfo().filePath(), mod.iconPath()));
+        if (file.open(QIODevice::ReadOnly))
+            data = file.readAll();
+    } else if (mod.type() == ResourceType::ZIPFILE) {
+        MMCZip::ArchiveReader zip(mod.fileinfo().filePath());
+        if (auto file = zip.goToFile(mod.iconPath()))
+            data = file->readAll();
+    }
+    const QImage image = QImage::fromData(data);
+    // the size Mod::setIcon keeps
+    return image.isNull() ? image : image.scaled({ 64, 64 }, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+}
+}  // namespace
+
 LocalModParseTask::LocalModParseTask(int token, ResourceType type, const QFileInfo& modFile)
     : Task(false), m_token(token), m_type(type), m_modFile(modFile), m_result(new Result())
 {}
@@ -808,6 +829,8 @@ void LocalModParseTask::executeTask()
     ModUtils::process(mod, ModUtils::ProcessingLevel::Full);
 
     m_result->details = mod.details();
+    if (!m_aborted && !mod.iconPath().isEmpty())
+        m_result->icon = readIconImage(mod);  // pickle-perf
 
     if (m_aborted)
         emitAborted();

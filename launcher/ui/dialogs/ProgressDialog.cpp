@@ -38,7 +38,9 @@
 #include "ui_ProgressDialog.h"
 
 #include <QDebug>
+#include <QHBoxLayout>  // pickle-library
 #include <QKeyEvent>
+#include <QPushButton>
 #include <limits>
 
 #include "tasks/Task.h"
@@ -63,6 +65,27 @@ ProgressDialog::ProgressDialog(QWidget* parent) : QDialog(parent), ui(new Ui::Pr
 {
     ui->setupUi(this);
     ui->taskProgressScrollArea->setHidden(true);
+    // pickle-library: one line of status and one bar; the per-step bars and the details line sit behind a toggle
+    m_detailsButton = new QPushButton(this);
+    m_detailsButton->setFlat(true);
+    m_detailsButton->setAutoDefault(false);
+    m_detailsButton->setFocusPolicy(Qt::ClickFocus);
+    m_detailsButton->setCursor(Qt::PointingHandCursor);
+    m_detailsButton->setHidden(true);
+    m_detailsButton->setObjectName(QStringLiteral("progressDetails"));
+    // the toggle and Skip/Abort share one row at the bottom, the button on the right as in other dialogs
+    ui->verticalLayout->removeWidget(ui->skipButton);
+    ui->skipButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    auto* buttons = new QHBoxLayout;
+    buttons->addWidget(m_detailsButton);
+    buttons->addStretch(1);
+    buttons->addWidget(ui->skipButton);
+    ui->verticalLayout->addLayout(buttons);
+    connect(m_detailsButton, &QPushButton::clicked, this, [this]() {
+        m_showDetails = !m_showDetails;
+        updateDetailsVisibility();
+    });
+    ui->globalStatusDetailsLabel->setHidden(true);
     this->setWindowFlags(this->windowFlags() & ~Qt::WindowContextHelpButtonHint);
     setAttribute(Qt::WidgetAttribute::WA_QuitOnClose, true);
     changeProgress(0, 100);
@@ -104,8 +127,14 @@ void ProgressDialog::updateSize(bool recenterParent)
     minHeight += ui->globalProgressBar->minimumSize().height() + ui->verticalLayout->spacing();
     if (!ui->taskProgressScrollArea->isHidden())
         minHeight += ui->taskProgressScrollArea->minimumSizeHint().height() + ui->verticalLayout->spacing();
+    // pickle-library: the toggle and the skip button are one row
+    int buttonRow = 0;
+    if (m_detailsButton && !m_detailsButton->isHidden())
+        buttonRow = m_detailsButton->sizeHint().height();
     if (ui->skipButton->isVisible())
-        minHeight += ui->skipButton->height() + ui->verticalLayout->spacing();
+        buttonRow = std::max(buttonRow, ui->skipButton->height());
+    if (buttonRow > 0)
+        minHeight += buttonRow + ui->verticalLayout->spacing();
     minHeight = std::max(minHeight, 60);
     QSize minSize = QSize(480, minHeight);
 
@@ -155,8 +184,7 @@ int ProgressDialog::execWithTask(Task* task)
     this->m_taskConnections.push_back(connect(task, &Task::abortButtonTextChanged, ui->skipButton, &QPushButton::setText));
 
     m_is_multi_step = task->isMultiStep();
-    ui->taskProgressScrollArea->setHidden(!m_is_multi_step);
-    updateSize();
+    updateDetailsVisibility();  // pickle-library
 
     // It's a good idea to start the task after we entered the dialog's event loop :^)
     if (!task->isRunning()) {
@@ -223,6 +251,16 @@ void ProgressDialog::changeStatus([[maybe_unused]] const QString& status)
     updateSize();
 }
 
+// pickle-library: the toggle only exists for tasks with steps; the steps and the details line only show when it is on
+void ProgressDialog::updateDetailsVisibility()
+{
+    m_detailsButton->setHidden(!m_is_multi_step);
+    m_detailsButton->setText(m_showDetails ? tr("Hide Details") : tr("Show Details"));
+    ui->taskProgressScrollArea->setHidden(!(m_is_multi_step && m_showDetails));
+    ui->globalStatusDetailsLabel->setHidden(!m_showDetails);
+    updateSize();
+}
+
 void ProgressDialog::addTaskProgress(TaskStepProgress const& progress)
 {
     SubTaskProgressBar* task_bar = new SubTaskProgressBar(this);
@@ -232,10 +270,9 @@ void ProgressDialog::addTaskProgress(TaskStepProgress const& progress)
 
 void ProgressDialog::changeStepProgress(TaskStepProgress const& task_progress)
 {
-    m_is_multi_step = true;
-    if (ui->taskProgressScrollArea->isHidden()) {
-        ui->taskProgressScrollArea->setHidden(false);
-        updateSize();
+    if (!m_is_multi_step) {  // pickle-library
+        m_is_multi_step = true;
+        updateDetailsVisibility();
     }
 
     if (!taskProgress.contains(task_progress.uid))

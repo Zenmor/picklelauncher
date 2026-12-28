@@ -8,6 +8,8 @@
 
 #include "net/ApiDownload.h"
 
+#include "modplatform/SearchCache.h"  // pickle-perf
+
 Task::Ptr ResourceAPI::searchProjects(SearchArgs&& args, Callback<QList<ModPlatform::IndexedPack::Ptr>>&& callbacks) const
 {
     auto search_url_optional = getSearchURL(args);
@@ -18,41 +20,32 @@ Task::Ptr ResourceAPI::searchProjects(SearchArgs&& args, Callback<QList<ModPlatf
 
     auto search_url = search_url_optional.value();
 
+    // pickle-perf: the first page of a search without text (what a store shows when it opens) comes from the disk when it was
+    // fetched before, and is fetched again in the background for the next time: a slow connection does not hold the list up
+    const bool cacheable = args.offset == 0 && args.search.value_or(QString()).trimmed().isEmpty();
+    if (cacheable) {
+        auto cached = std::make_shared<QByteArray>(SearchCache::load(search_url));
+        if (!cached->isEmpty()) {
+            auto task = SearchCache::instantTask();
+            QObject::connect(task.get(), &Task::succeeded, [this, cached, callbacks] { parseSearchResponse(*cached, callbacks); });
+            QObject::connect(task.get(), &Task::aborted, [callbacks] {
+                if (callbacks.on_abort != nullptr)
+                    callbacks.on_abort();
+            });
+            SearchCache::refresh(search_url);
+            return task;
+        }
+    }
+
     auto netJob = makeShared<NetJob>(QString("%1::Search").arg(debugName()), APPLICATION->network());
 
     auto [action, response] = Net::ApiDownload::makeByteArray(QUrl(search_url));
     netJob->addNetAction(action);
 
-    QObject::connect(netJob.get(), &NetJob::succeeded, [this, response, callbacks] {
-        QJsonParseError parse_error{};
-        QJsonDocument doc = QJsonDocument::fromJson(*response, &parse_error);
-        if (parse_error.error != QJsonParseError::NoError) {
-            qWarning() << "Error while parsing JSON response from" << debugName() << "at" << parse_error.offset
-                       << "reason:" << parse_error.errorString();
-            qWarning() << *response;
-
-            callbacks.on_fail(parse_error.errorString(), -1);
-
-            return;
-        }
-
-        QList<ModPlatform::IndexedPack::Ptr> newList;
-        auto packs = documentToArray(doc);
-
-        for (auto packRaw : packs) {
-            auto packObj = packRaw.toObject();
-
-            ModPlatform::IndexedPack::Ptr pack = std::make_shared<ModPlatform::IndexedPack>();
-            try {
-                loadIndexedPack(*pack, packObj);
-                newList << pack;
-            } catch (const JSONValidationError& e) {
-                qWarning().nospace() << "Error while loading resource from " << debugName() << ": " << e.cause();
-                continue;
-            }
-        }
-
-        callbacks.on_succeed(newList);
+    QObject::connect(netJob.get(), &NetJob::succeeded, [this, response, callbacks, cacheable, search_url] {
+        const bool parsed = parseSearchResponse(*response, callbacks);
+        if (cacheable && parsed)  // pickle-perf
+            SearchCache::store(search_url, *response);
     });
 
     // Capture a weak_ptr instead of a shared_ptr to avoid circular dependency issues.
@@ -73,6 +66,41 @@ Task::Ptr ResourceAPI::searchProjects(SearchArgs&& args, Callback<QList<ModPlatf
     });
 
     return netJob;
+}
+
+// pickle-perf: the answer of a search, from the network or the cache; false when it is not JSON (on_fail was called)
+bool ResourceAPI::parseSearchResponse(const QByteArray& response, const Callback<QList<ModPlatform::IndexedPack::Ptr>>& callbacks) const
+{
+    QJsonParseError parse_error{};
+    QJsonDocument doc = QJsonDocument::fromJson(response, &parse_error);
+    if (parse_error.error != QJsonParseError::NoError) {
+        qWarning() << "Error while parsing JSON response from" << debugName() << "at" << parse_error.offset
+                   << "reason:" << parse_error.errorString();
+        qWarning() << response;
+
+        callbacks.on_fail(parse_error.errorString(), -1);
+
+        return false;
+    }
+
+    QList<ModPlatform::IndexedPack::Ptr> newList;
+    auto packs = documentToArray(doc);
+
+    for (auto packRaw : packs) {
+        auto packObj = packRaw.toObject();
+
+        ModPlatform::IndexedPack::Ptr pack = std::make_shared<ModPlatform::IndexedPack>();
+        try {
+            loadIndexedPack(*pack, packObj);
+            newList << pack;
+        } catch (const JSONValidationError& e) {
+            qWarning().nospace() << "Error while loading resource from " << debugName() << ": " << e.cause();
+            continue;
+        }
+    }
+
+    callbacks.on_succeed(newList);
+    return true;
 }
 
 Task::Ptr ResourceAPI::getProjectVersions(VersionSearchArgs&& args, Callback<QVector<ModPlatform::IndexedVersion>>&& callbacks) const

@@ -59,7 +59,14 @@ class ResourceDownloadDialog : public QDialog, public BasePageProvider {
     //: String that gets appended to the download dialog title ("Download " + resourcesString())
     virtual QString resourcesString() const { return tr("resources"); }
 
-    QString dialogTitle() override { return tr("Download %1").arg(resourcesString()); };
+    QString dialogTitle() override  // pickle-library: Title Case like the rest of the launcher ("Download Resource Packs")
+    {
+        QStringList words = tr("Download %1").arg(resourcesString()).split(' ');
+        for (QString& word : words)
+            if (!word.isEmpty())
+                word[0] = word[0].toUpper();
+        return words.join(' ');
+    };
 
     bool selectPage(QString pageId);
     ResourcePage* selectedPage();

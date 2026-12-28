@@ -38,6 +38,7 @@
 #include <QNetworkRequest>
 #include <QProcess>
 #include <QProgressDialog>
+#include <algorithm>
 #include <memory>
 
 #include <filesystem>
@@ -55,6 +56,14 @@ namespace fs = std::filesystem;
 #include "net/RawHeaderProxy.h"
 
 #include "MMCZip.h"
+
+// pickle: a tag like "v11.1.3" must compare as 11.1.3, otherwise its textual "v" sorts above every plain version
+static Version versionFromTag(const QString& tag)
+{
+    if (tag.size() > 1 && (tag[0] == 'v' || tag[0] == 'V') && tag[1].isDigit())
+        return Version(tag.mid(1));
+    return Version(tag);
+}
 
 /** output to the log file */
 void appDebugOutput(QtMsgType type, const QMessageLogContext& context, const QString& msg)
@@ -437,7 +446,16 @@ void PrismUpdaterApp::run()
             stdOutStream << "Name: " << latest.name << "\n";
             stdOutStream << "Version: " << latest.tag_name << "\n";
             stdOutStream << "TimeStamp: " << latest.created_at.toString(Qt::ISODate) << "\n";
-            stdOutStream << latest.body << "\n";
+            // pickle-library: the notes of every release since the installed version, newest first, not only the latest
+            auto newer = newerReleases();
+            std::sort(newer.begin(), newer.end(), [](const GitHubRelease& a, const GitHubRelease& b) { return a.version > b.version; });
+            QStringList notes;
+            for (const auto& rls : newer) {
+                if ((rls.prerelease && !m_allowPreRelease) || rls.body.trimmed().isEmpty())
+                    continue;
+                notes << QString("## %1\n\n%2").arg(rls.name, rls.body.trimmed());
+            }
+            stdOutStream << (notes.size() > 1 ? notes.join("\n\n") : latest.body) << "\n";
             stdOutStream.flush();
 
             return exit(100);
@@ -1187,7 +1205,7 @@ int PrismUpdaterApp::parseReleasePage(const QByteArray* response)
             release.draft = Json::requireBoolean(release_obj, "draft");
             release.prerelease = Json::requireBoolean(release_obj, "prerelease");
             release.body = release_obj["body"].toString();
-            release.version = Version(release.tag_name);
+            release.version = versionFromTag(release.tag_name);
 
             auto release_assets_obj = Json::requireArray(release_obj, "assets");
             for (auto asset_json : release_assets_obj) {

@@ -125,6 +125,9 @@ class ResourceAPI {
    protected:
     inline QString debugName() const { return "External resource API"; }
 
+    // pickle-perf: the answer of a search (from the network or SearchCache) to the callbacks; false when it is not JSON
+    bool parseSearchResponse(const QByteArray& response, const Callback<QList<ModPlatform::IndexedPack::Ptr>>& callbacks) const;
+
     QString mapMCVersionToModrinth(Version v) const;
 
     QString getGameVersionsString(std::vector<Version> mcVersions) const;

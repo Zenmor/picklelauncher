@@ -805,12 +805,28 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
         m_settings->registerSetting("CatOpacity", 100);
         m_settings->registerSetting("CatFit", "fit");
 
-        m_settings->registerSetting("StatusBarVisible", true);
+        m_settings->registerSetting("StatusBarVisible", false);  // pickle-library: the instance panel shows the same
 
         m_settings->registerSetting("ToolbarsLocked", false);
 
         // Instance
         m_settings->registerSetting("InstSortMode", "Name");
+        m_settings->registerSetting("LibraryViewMode", "cards");  // pickle-library: cards, compact or list
+        m_settings->registerSetting("LibraryGroupBy", "group");   // pickle-library: group or none
+        m_settings->registerSetting("LibraryJumpInCollapsed", false);  // pickle-library: the Jump In row is folded away
+        m_settings->registerSetting("LibraryJumpIn", true);            // pickle-library: show the Jump In row at all
+        m_settings->registerSetting("LibraryJumpInCount", 3);          // pickle-library: how many cards it shows (1 to 6)
+        m_settings->registerSetting("SystemTitleBar", false);     // pickle-library: Windows only, keep the system title bar (needs a restart)
+        m_settings->registerSetting("LibrarySplitterState", "");  // pickle-library: base64 QSplitter state
+        m_settings->registerSetting("PickleAccent", "#5bd67a");  // pickle: the Pickle theme's accent color
+        m_settings->registerSetting("PickleTone", "graphite");   // pickle: its background tone (PickleColors)
+        m_settings->registerSetting("AppearanceSetupDone", false);  // pickle-library: the first-run look setup was finished
+        m_settings->registerSetting("ShareGameOptions", false);  // pickle-gameoptions: the same Minecraft settings in every instance
+        m_settings->registerSetting("SharedGameOptions", "");    // pickle-gameoptions: those settings (JSON)
+        m_settings->registerSetting("PlaytimeShareServer", "https://pickle.zenmor.xyz");  // pickle-playtime
+        m_settings->registerSetting("RecapDismissed", 0);  // pickle-playtime: the year whose look back the user closed in the library
+        m_settings->registerSetting("PlaytimeShareLinks", "");  // pickle-playtime: links the user made, with their delete tokens (JSON)
+        m_settings->registerSetting("ShowAdvancedSettings", false);  // pickle-library: the settings most people never need
         m_settings->registerSetting("InstRenamingMode", "AskEverytime");
         m_settings->registerSetting("SelectedInstance", QString());
 
@@ -913,10 +929,10 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
             m_globalSettingsProvider->addPage<MinecraftPage>();
             m_globalSettingsProvider->addPage<JavaPage>();
             m_globalSettingsProvider->addPage<AccountListPage>();
+            m_globalSettingsProvider->addPage<QuickplayPage>();
             m_globalSettingsProvider->addPage<APIPage>();
             m_globalSettingsProvider->addPage<ExternalToolsPage>();
             m_globalSettingsProvider->addPage<ProxyPage>();
-            m_globalSettingsProvider->addPage<QuickplayPage>();
         }
 
         PixmapCache::setInstance(new PixmapCache(this));
@@ -1207,6 +1223,13 @@ Application::Application(int& argc, char** argv) : QApplication(argc, argv)
 
 bool Application::createSetupWizard()
 {
+    // pickle-library: every install uses the Pickle theme and the Pickle icons (new installs, Prism and older Pickle Launcher settings); the
+    // accent color and the background are what the user chooses (AppearanceSetup, Settings > Appearance)
+    if (settings()->get("ApplicationTheme").toString() != QLatin1String("pickle"))
+        settings()->set("ApplicationTheme", QStringLiteral("pickle"));
+    if (settings()->get("IconTheme").toString() != QLatin1String("pickle"))
+        settings()->set("IconTheme", QStringLiteral("pickle"));
+
     bool javaRequired = [this]() {
         if (BuildConfig.JAVA_DOWNLOADER_ENABLED && settings()->get("AutomaticJavaDownload").toBool()) {
             return false;
@@ -1237,7 +1260,7 @@ bool Application::createSetupWizard()
     if (wizardRequired) {
         // set default theme after going into theme wizard
         if (!validIcons)
-            settings()->set("IconTheme", QString("pe_colored"));
+            settings()->set("IconTheme", QString("pickle"));  // pickle-library: was pe_colored
         if (!validWidgets) {
 #if defined(Q_OS_WIN32) && QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
             const QString style =
@@ -1246,7 +1269,8 @@ bool Application::createSetupWizard()
             const QString style = QStringLiteral("system");
 #endif
 
-            settings()->set("ApplicationTheme", style);
+            Q_UNUSED(style)
+            settings()->set("ApplicationTheme", QStringLiteral("pickle"));  // pickle-library: the library is designed for it
         }
 
         m_themeManager->applyCurrentlySelectedTheme(true);
@@ -1645,6 +1669,11 @@ void Application::controllerFinished()
     }
 }
 
+BasePageProvider* Application::globalSettingsProvider() const  // pickle-library
+{
+    return m_globalSettingsProvider.get();
+}
+
 void Application::ShowGlobalSettings(class QWidget* parent, QString open_page)
 {
     if (!m_globalSettingsProvider) {
@@ -1703,11 +1732,23 @@ InstanceWindow* Application::showInstanceWindow(BaseInstance* instance, QString 
     if (!instance)
         return nullptr;
     auto id = instance->id();
+    // pickle-library: a page of the main window while it is up (unless this instance is popped out into a window). The main window
+    // first leaves Settings and closes another instance's page, outside the lock: closing a page takes it (on_windowClose).
+    bool poppedOut = false;
+    {
+        QMutexLocker locker(&m_instanceExtrasMutex);
+        const InstanceWindow* open = m_instanceExtras[id].window;
+        poppedOut = open && !open->isEmbedded();
+    }
+    QWidget* host = m_mainWindow && !poppedOut ? m_mainWindow->prepareInstancePage(id) : nullptr;
     QMutexLocker locker(&m_instanceExtrasMutex);
     auto& extras = m_instanceExtras[id];
     auto& window = extras.window;
 
-    if (window) {
+    if (window && window->isEmbedded()) {  // pickle-library
+        if (!host)
+            window->popOut();  // the main window is hidden or kept its page: a window of its own then
+    } else if (window) {
 // If the window is minimized on macOS or Windows, activate and bring it up
 #ifdef Q_OS_MACOS
         if (window->isMinimized()) {
@@ -1722,7 +1763,7 @@ InstanceWindow* Application::showInstanceWindow(BaseInstance* instance, QString 
         window->raise();
         window->activateWindow();
     } else {
-        window = new InstanceWindow(instance);
+        window = new InstanceWindow(instance, host);  // pickle-library: host
         m_openWindows++;
         connect(window, &InstanceWindow::isClosing, this, &Application::on_windowClose);
     }
@@ -1730,6 +1771,8 @@ InstanceWindow* Application::showInstanceWindow(BaseInstance* instance, QString 
     if (!page.isEmpty()) {
         window->selectPage(page);
     }
+    if (window->isEmbedded())  // pickle-library
+        m_mainWindow->showInstancePage(window);
     if (extras.controller) {
         extras.controller->setParentWidget(window);
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDebug>
+#include <QImage>  // pickle-perf
 #include <QObject>
 
 #include "minecraft/mod/Mod.h"
@@ -35,6 +36,7 @@ class LocalModParseTask : public Task {
    public:
     struct Result {
         ModDetails details;
+        QImage icon;  // pickle-perf: decoded here, off the UI thread; null when the mod has none
     };
     using ResultPtr = std::shared_ptr<Result>;
     ResultPtr result() const { return m_result; }

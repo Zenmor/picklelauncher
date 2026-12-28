@@ -46,6 +46,8 @@
 #include <QPainter>
 #include <QPersistentModelIndex>
 #include <QScrollBar>
+#include <QVariantAnimation>
+#include <QWheelEvent>
 #include <QtMath>
 
 #include "VisualGroup.h"
@@ -188,6 +190,8 @@ void InstanceView::updateGeometries()
             VisualGroup* old = this->category(groupName);
             if (old) {
                 auto cat = new VisualGroup(old);
+                if (!m_groupHeadersVisible)  // pickle-library
+                    cat->collapsed = false;
                 cats.insert(groupName, cat);
                 cat->update();
             } else {
@@ -195,6 +199,8 @@ void InstanceView::updateGeometries()
                 if (m_fVisibility) {
                     cat->collapsed = m_fVisibility(groupName);
                 }
+                if (!m_groupHeadersVisible)  // pickle-library: no header to expand it with
+                    cat->collapsed = false;
                 cats.insert(groupName, cat);
                 cat->update();
             }
@@ -268,6 +274,8 @@ int InstanceView::contentWidth() const
 
 int InstanceView::itemWidth() const
 {
+    if (m_fullWidthItems)  // pickle-library
+        return qMax(m_itemWidth, contentWidth() - 2 * m_spacing);
     return m_itemWidth;
 }
 
@@ -453,6 +461,56 @@ void InstanceView::setPaintCat(bool visible)
     }
 }
 
+// pickle-library
+void InstanceView::setItemWidth(int width)
+{
+    if (m_itemWidth == width)
+        return;
+    m_itemWidth = width;
+    m_currentItemsPerRow = calculateItemsPerRow();
+    if (model())  // not set yet while the main window is built
+        updateGeometries();
+}
+
+// pickle-library
+void InstanceView::setFullWidthItems(bool on)
+{
+    if (m_fullWidthItems == on)
+        return;
+    m_fullWidthItems = on;
+    m_currentItemsPerRow = calculateItemsPerRow();
+    if (model())  // not set yet while the main window is built
+        updateGeometries();
+}
+
+// pickle-library
+void InstanceView::setSpacing(int spacing)
+{
+    if (m_spacing == spacing)
+        return;
+    m_spacing = spacing;
+    m_currentItemsPerRow = calculateItemsPerRow();
+    if (model())  // not set yet while the main window is built
+        updateGeometries();
+}
+
+// pickle-library
+void InstanceView::setEmptyText(const QString& text)
+{
+    m_emptyText = text;
+    viewport()->update();
+}
+
+// pickle-library
+void InstanceView::setGroupHeadersVisible(bool on)
+{
+    if (m_groupHeadersVisible == on)
+        return;
+    m_groupHeadersVisible = on;
+    if (model())
+        updateGeometries();
+}
+
 void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
 {
     executeDelayedItemsLayout();
@@ -467,6 +525,11 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
     initViewItemOption(&option);
     option.widget = this;
 
+    if (model()->rowCount() == 0 && !m_emptyText.isEmpty()) {  // pickle-library: a quiet line, not the welcome box
+        painter.setPen(palette().color(QPalette::PlaceholderText));
+        painter.drawText(viewport()->rect().adjusted(0, 40, 0, 0), Qt::AlignHCenter | Qt::AlignTop, m_emptyText);
+        return;
+    }
     if (model()->rowCount() == 0) {
         painter.save();
         QString emptyString = tr("Welcome!") + "\n" + tr("Click \"Add Instance\" to get started.");
@@ -521,29 +584,38 @@ void InstanceView::paintEvent([[maybe_unused]] QPaintEvent* event)
         option.rect.setHeight(height);
         option.rect.setLeft(m_leftMargin);
         option.rect.setRight(wpWidth - m_rightMargin);
-        category->drawHeader(&painter, option);
+        if (m_groupHeadersVisible)  // pickle-library
+            category->drawHeader(&painter, option);
         y += category->totalHeight() + m_categoryMargin;
         option.rect = backup;
     }
 
-    for (int i = 0; i < model()->rowCount(); ++i) {
-        const QModelIndex index = model()->index(i, 0);
-        if (isIndexHidden(index)) {
+    // pickle-perf: walk the groups and their rows and skip rows outside the painted area. The old loop asked for
+    // the rectangle of every instance and painted all of them on every repaint (32 ms per frame with 162).
+    const int paintTop = event->rect().top() + verticalOffset();
+    const int paintBottom = event->rect().bottom() + verticalOffset();
+    for (VisualGroup* group : m_groups) {
+        if (group->collapsed)
             continue;
+        const int bodyTop = group->verticalPosition() + group->headerHeight() + 5;  // as in geometryRect()
+        for (const VisualRow& row : group->rows) {
+            const int rowTop = bodyTop + row.top;
+            if (rowTop + row.height < paintTop || rowTop > paintBottom)
+                continue;
+            for (const QModelIndex& index : row.items) {
+                Qt::ItemFlags flags = index.flags();
+                option.rect = visualRect(index);
+                option.features |= QStyleOptionViewItem::WrapText;
+                if (flags & Qt::ItemIsSelectable && selectionModel()->isSelected(index))
+                    option.state |= QStyle::State_Selected;
+                else
+                    option.state &= ~QStyle::State_Selected;
+                option.state |= (index == currentIndex()) ? QStyle::State_HasFocus : QStyle::State_None;
+                if (!(flags & Qt::ItemIsEnabled))
+                    option.state &= ~QStyle::State_Enabled;
+                itemDelegate()->paint(&painter, option, index);
+            }
         }
-        Qt::ItemFlags flags = index.flags();
-        option.rect = visualRect(index);
-        option.features |= QStyleOptionViewItem::WrapText;
-        if (flags & Qt::ItemIsSelectable && selectionModel()->isSelected(index)) {
-            option.state |= selectionModel()->isSelected(index) ? QStyle::State_Selected : QStyle::State_None;
-        } else {
-            option.state &= ~QStyle::State_Selected;
-        }
-        option.state |= (index == currentIndex()) ? QStyle::State_HasFocus : QStyle::State_None;
-        if (!(flags & Qt::ItemIsEnabled)) {
-            option.state &= ~QStyle::State_Enabled;
-        }
-        itemDelegate()->paint(&painter, option, index);
     }
 
     /*
@@ -586,6 +658,10 @@ void InstanceView::resizeEvent([[maybe_unused]] QResizeEvent* event)
         m_currentItemsPerRow = newItemsPerRow;
         updateGeometries();
     } else {
+        if (m_fullWidthItems) {  // pickle-library: full-width rows follow the width, their cached rectangles do not
+            m_geometryCache.clear();
+            viewport()->update();
+        }
         updateScrollbar();
     }
 }
@@ -634,6 +710,10 @@ void InstanceView::dropEvent(QDropEvent* event)
     auto mimedata = event->mimeData();
 
     if (event->source() == this) {
+        if (!m_groupHeadersVisible) {  // pickle-library: without groups a drop would ungroup the instance
+            viewport()->update();
+            return;
+        }
         if (event->possibleActions() & Qt::MoveAction) {
             std::pair<VisualGroup*, VisualGroup::HitResults> dropPos = rowDropPos(event->position().toPoint());
             const VisualGroup* group = dropPos.first;
@@ -726,6 +806,8 @@ QRect InstanceView::geometryRect(const QModelIndex& index) const
     out.setTop(cat->verticalPosition() + cat->headerHeight() + 5 + cat->rowTopOf(index));
     out.setLeft(m_spacing + x * (itemWidth() + m_spacing));
     out.setSize(itemDelegate()->sizeHint(option, index));
+    if (m_fullWidthItems)  // pickle-library
+        out.setWidth(itemWidth());
     m_geometryCache.insert(row, new QRect(out));
     return out;
 }
@@ -980,10 +1062,42 @@ void InstanceView::scrollContentsBy(int dx, int dy)
     viewport()->scroll(dx, dy);
 }
 
+// pickle-library: one wheel notch moved three whole rows at once (465 px in Cards). Scroll a fixed distance and
+// animate it; notches that arrive while it runs add to the target.
+void InstanceView::wheelEvent(QWheelEvent* event)
+{
+    constexpr int NotchPixels = 150;  // about one card row, three list rows
+    const int distance = event->angleDelta().y() * NotchPixels / 120;
+    if (distance == 0) {
+        event->ignore();
+        return;
+    }
+    QScrollBar* bar = verticalScrollBar();
+    if (!m_scrollAnimation) {
+        m_scrollAnimation = new QVariantAnimation(this);
+        m_scrollAnimation->setDuration(160);
+        m_scrollAnimation->setEasingCurve(QEasingCurve::OutCubic);
+        connect(m_scrollAnimation, &QVariantAnimation::valueChanged, this,
+                [this](const QVariant& value) { verticalScrollBar()->setValue(value.toInt()); });
+        connect(bar, &QScrollBar::sliderPressed, m_scrollAnimation, &QVariantAnimation::stop);
+    }
+    const bool running = m_scrollAnimation->state() == QAbstractAnimation::Running;
+    const int from = bar->value();
+    m_scrollTarget = qBound(bar->minimum(), (running ? m_scrollTarget : from) - distance, bar->maximum());
+    m_scrollAnimation->stop();
+    m_scrollAnimation->setStartValue(from);
+    m_scrollAnimation->setEndValue(m_scrollTarget);
+    m_scrollAnimation->start();
+    event->accept();
+}
+
 void InstanceView::scrollTo(const QModelIndex& index, ScrollHint hint)
 {
     if (!index.isValid())
         return;
+
+    if (m_scrollAnimation)  // pickle-library
+        m_scrollAnimation->stop();
 
     const QRect rect = visualRect(index);
     if (hint == EnsureVisible && viewport()->rect().contains(rect)) {

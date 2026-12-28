@@ -46,6 +46,8 @@
 
 #include "Application.h"
 #include "Json.h"
+#include "PlaySessions.h"    // pickle-playtime
+#include "PlaytimeLedger.h"  // pickle-playtime
 #include "launch/LaunchTask.h"
 #include "settings/INISettingsObject.h"
 #include "settings/OverrideSetting.h"
@@ -319,6 +321,13 @@ void BaseInstance::setMinecraftRunning(bool running)
         qint64 current = settings()->get("totalTimePlayed").toLongLong();
         settings()->set("totalTimePlayed", current + m_timeStarted.secsTo(timeEnded));
         settings()->set("lastTimePlayed", m_timeStarted.secsTo(timeEnded));
+        // pickle-playtime: when it was played, for the look back at the year
+        const auto pack = PlaytimeLedger::packKey(getManagedPackType(), getManagedPackID());
+        const PlaySessions::Session session{ m_timeStarted.toMSecsSinceEpoch(), m_timeStarted.secsTo(timeEnded),
+                                             pack.isEmpty() ? QStringLiteral("instance:") + id() : pack,
+                                             pack.isEmpty() || getManagedPackName().isEmpty() ? name() : getManagedPackName() };
+        if (!PlaySessions::append(FS::PathCombine(APPLICATION->dataRoot(), PlaySessions::FileName), session))
+            qWarning() << "Could not write the play session of" << id();
 
         emit propertiesChanged(this);
     }

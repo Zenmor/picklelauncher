@@ -49,6 +49,7 @@
 #include "Application.h"
 #include "BuildConfig.h"
 #include "DesktopServices.h"
+#include "settings/Setting.h"
 #include "settings/SettingsObject.h"
 #include "ui/themes/ITheme.h"
 #include "ui/themes/ThemeManager.h"
@@ -71,6 +72,20 @@ LauncherPage::LauncherPage(QWidget* parent) : QWidget(parent), ui(new Ui::Launch
 
     ui->sortingModeGroup->setId(ui->sortByNameBtn, Sort_Name);
     ui->sortingModeGroup->setId(ui->sortLastLaunchedBtn, Sort_LastLaunch);
+    // pickle-library: the Library's Sort box has every sort mode; the two radios would show a stale choice
+    for (QWidget* widget : { static_cast<QWidget*>(ui->instanceSortingLabel), static_cast<QWidget*>(ui->sortByNameBtn),
+                             static_cast<QWidget*>(ui->sortLastLaunchedBtn) })
+        widget->hide();
+    ui->verticalSpacer->changeSize(0, 0);  // the gap under the radios
+
+    // pickle-library: console and download limits are advanced settings
+    const auto showAdvanced = [this] {
+        const bool advanced = APPLICATION->settings()->get("ShowAdvancedSettings").toBool();
+        ui->groupBox_2->setVisible(advanced);
+        ui->tasksBox->setVisible(advanced);
+    };
+    connect(APPLICATION->settings()->getSetting("ShowAdvancedSettings").get(), &Setting::SettingChanged, this, showAdvanced);
+    showAdvanced();
 
     loadSettings();
 
@@ -222,15 +237,20 @@ void LauncherPage::applySettings()
     s->set("MoveModsFromDownloadsDir", ui->downloadsDirMoveCheckBox->isChecked());
 
     // Instance
+    // pickle-library: the Library header has more sort modes than these two radios; only write when the radio no longer matches
+    // what loadSettings showed, or a visit to Settings would reset a mode picked in the Library
     auto sortMode = (InstSortMode)ui->sortingModeGroup->checkedId();
-    switch (sortMode) {
-        case Sort_LastLaunch:
-            s->set("InstSortMode", "LastLaunch");
-            break;
-        case Sort_Name:
-        default:
-            s->set("InstSortMode", "Name");
-            break;
+    auto shownSortMode = s->get("InstSortMode").toString() == "LastLaunch" ? Sort_LastLaunch : Sort_Name;
+    if (sortMode != shownSortMode) {
+        switch (sortMode) {
+            case Sort_LastLaunch:
+                s->set("InstSortMode", "LastLaunch");
+                break;
+            case Sort_Name:
+            default:
+                s->set("InstSortMode", "Name");
+                break;
+        }
     }
 
     if (ui->askToRenameDirBtn->isChecked()) {

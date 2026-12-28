@@ -68,6 +68,7 @@ class NewInstanceDialog : public QDialog, public BasePageProvider {
 
     InstanceTask* extractTask();
     QString selectedPageId() const;  // pickle-quickplay
+    void selectPage(const QString& pageId);  // pickle-library: Browse opens the dialog on a store page
 
     QString dialogTitle() override;
     QList<BasePage*> getPages() override;
@@ -93,6 +94,7 @@ class NewInstanceDialog : public QDialog, public BasePageProvider {
     QString InstIconKey;
     ImportPage* importPage = nullptr;
     bool m_quickplay = false;  // pickle-quickplay: only the modpack pages of Modrinth and CurseForge
+    bool m_browse = false;     // pickle-library: the Browse page, the store pages only, shown inside the main window
     std::unique_ptr<InstanceTask> creationTask;
 
     bool importIcon = false;

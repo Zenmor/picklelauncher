@@ -21,6 +21,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QFont>  // pickle
 #include <QIcon>
 #include <QImageReader>
 #include <QStyle>
@@ -30,6 +31,7 @@
 #include "ui/themes/CatPack.h"
 #include "ui/themes/CustomTheme.h"
 #include "ui/themes/DarkTheme.h"
+#include "ui/themes/PickleTheme.h"  // pickle
 #include "ui/themes/SystemTheme.h"
 
 #include "Application.h"
@@ -103,6 +105,8 @@ void ThemeManager::initializeIcons()
     themeDebugLog() << "<> Initializing Icon Themes";
 
     for (const QString& id : builtinIcons) {
+        if (id != QLatin1String("pickle"))  // pickle-library: the only icon theme (the instance icons are a separate set and stay)
+            continue;
         IconTheme theme(id, QString(":/icons/%1").arg(id));
         if (!theme.load()) {
             themeWarningLog() << "Couldn't load built-in icon theme" << id;
@@ -113,20 +117,7 @@ void ThemeManager::initializeIcons()
         themeDebugLog() << "Loaded Built-In Icon Theme" << id;
     }
 
-    if (!m_iconThemeFolder.mkpath("."))
-        themeWarningLog() << "Couldn't create icon theme folder";
-    themeDebugLog() << "Icon Theme Folder Path:" << m_iconThemeFolder.absolutePath();
-
-    QDirIterator directoryIterator(m_iconThemeFolder.path(), QDir::Dirs | QDir::NoDotAndDotDot);
-    while (directoryIterator.hasNext()) {
-        QDir dir(directoryIterator.next());
-        IconTheme theme(dir.dirName(), dir.path());
-        if (!theme.load())
-            continue;
-
-        addIconTheme(std::move(theme));
-        themeDebugLog() << "Loaded Custom Icon Theme from" << dir.path();
-    }
+    // pickle-library: no custom icon themes
 
     themeDebugLog() << "<> Icon themes initialized.";
 }
@@ -134,48 +125,7 @@ void ThemeManager::initializeIcons()
 void ThemeManager::initializeWidgets()
 {
     themeDebugLog() << "<> Initializing Widget Themes";
-    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<SystemTheme>(m_defaultStyle, m_defaultPalette, true));
-    auto darkThemeId = addTheme(std::make_unique<DarkTheme>());
-    themeDebugLog() << "Loading Built-in Theme:" << darkThemeId;
-    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<BrightTheme>());
-
-    themeDebugLog() << "<> Initializing System Widget Themes";
-    QStringList styles = QStyleFactory::keys();
-    for (auto& st : styles) {
-#ifdef Q_OS_WINDOWS
-        if (QSysInfo::productVersion() != "11" && st == "windows11") {
-            continue;
-        }
-#endif
-        themeDebugLog() << "Loading System Theme:" << addTheme(std::make_unique<SystemTheme>(st, m_defaultPalette, false));
-    }
-
-    // TODO: need some way to differentiate same name themes in different subdirectories
-    //  (maybe smaller grey text next to theme name in dropdown?)
-
-    if (!m_applicationThemeFolder.mkpath("."))
-        themeWarningLog() << "Couldn't create theme folder";
-    themeDebugLog() << "Theme Folder Path:" << m_applicationThemeFolder.absolutePath();
-
-    QDirIterator directoryIterator(m_applicationThemeFolder.path(), QDir::Dirs | QDir::NoDotAndDotDot);
-    while (directoryIterator.hasNext()) {
-        QDir dir(directoryIterator.next());
-        QFileInfo themeJson(dir.absoluteFilePath("theme.json"));
-        if (themeJson.exists()) {
-            // Load "theme.json" based themes
-            themeDebugLog() << "Loading JSON Theme from:" << themeJson.absoluteFilePath();
-            addTheme(std::make_unique<CustomTheme>(getTheme(darkThemeId), themeJson, true));
-        } else {
-            // Load pure QSS Themes
-            QDirIterator stylesheetFileIterator(dir.absoluteFilePath(""), { "*.qss", "*.css" }, QDir::Files);
-            while (stylesheetFileIterator.hasNext()) {
-                QFile customThemeFile(stylesheetFileIterator.next());
-                QFileInfo customThemeFileInfo(customThemeFile);
-                themeDebugLog() << "Loading QSS Theme from:" << customThemeFileInfo.absoluteFilePath();
-                addTheme(std::make_unique<CustomTheme>(getTheme(darkThemeId), customThemeFileInfo, false));
-            }
-        }
-    }
+    themeDebugLog() << "Loading Built-in Theme:" << addTheme(std::make_unique<PickleTheme>());  // pickle-library: the only theme
 
     themeDebugLog() << "<> Widget themes initialized.";
 }
@@ -258,6 +208,8 @@ void ThemeManager::setApplicationTheme(const QString& name, bool initial)
     if (themeIter != m_themes.end()) {
         auto& theme = themeIter->second;
         themeDebugLog() << "applying theme" << theme->name();
+        static const QFont defaultFont = QApplication::font();  // pickle: a theme that sets a font (Pickle) gives it back on a switch
+        QApplication::setFont(defaultFont);
         theme->apply(initial);
         setTitlebarColorOfAllWindowsOnMac(qApp->palette().window().color());
 

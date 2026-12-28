@@ -41,6 +41,7 @@
 #include <QDir>
 #include <QHash>
 #include <QMap>
+#include <QPixmap>  // pickle-perf
 #include <QSet>
 #include <QString>
 
@@ -86,6 +87,7 @@ class ModFolderModel : public ResourceFolderModel {
 
     [[nodiscard]] Resource* createResource(const QFileInfo& file) override { return new Mod(file); }
     [[nodiscard]] Task* createParseTask(Resource&) override;
+    void resolveResource(Resource::Ptr res) override;  // pickle-perf
 
     bool isValid();
 
@@ -107,4 +109,5 @@ class ModFolderModel : public ResourceFolderModel {
    private:
     QHash<QString, QSet<Mod*>> m_requiredBy;
     QHash<QString, QSet<Mod*>> m_requires;
+    QHash<QString, QPixmap> m_icons;  // pickle-perf: 32 px, by internal id; not subject to the pixmap cache
 };

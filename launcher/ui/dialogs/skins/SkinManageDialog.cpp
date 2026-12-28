@@ -17,7 +17,7 @@
  */
 
 #include "SkinManageDialog.h"
-#include "ui/dialogs/skins/draw/SkinOpenGLWindow.h"
+#include "ui/library/SkinPreviewWidget.h"  // pickle-perf
 #include "ui_SkinManageDialog.h"
 
 #include <FileSystem.h>
@@ -59,13 +59,9 @@ SkinManageDialog::SkinManageDialog(QWidget* parent, MinecraftAccountPtr acct)
 {
     m_ui->setupUi(this);
 
-    if (SkinOpenGLWindow::hasOpenGL()) {
-        m_skinPreview = new SkinOpenGLWindow(this, palette().color(QPalette::Normal, QPalette::Base));
-    } else {
-        m_skinPreviewLabel = new QLabel(this);
-        m_skinPreviewLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-        m_skinPreviewLabel->setStyleSheet(QStringLiteral("background-color: %1;").arg(palette().color(QPalette::Normal, QPalette::Base).name()));
-    }
+    // pickle-perf: the preview is drawn on the CPU; the OpenGL one loaded the graphics driver into the launcher (about 35 MB that never
+    // goes back). The label branches below are never taken any more.
+    m_skinPreview = new SkinPreviewWidget(palette().color(QPalette::Normal, QPalette::Base), this);
 
     setWindowModality(Qt::WindowModal);
 
@@ -133,19 +129,12 @@ SkinManageDialog::SkinManageDialog(QWidget* parent, MinecraftAccountPtr acct)
     m_ui->buttonBox->button(QDialogButtonBox::Cancel)->setText(tr("Cancel"));
     m_ui->buttonBox->button(QDialogButtonBox::Ok)->setText(tr("OK"));
 
-    if (m_skinPreview) {
-        m_ui->skinLayout->insertWidget(0, QWidget::createWindowContainer(m_skinPreview, this));
-    } else {
-        m_ui->skinLayout->insertWidget(0, m_skinPreviewLabel);
-    }
+    m_ui->skinLayout->insertWidget(0, m_skinPreview);  // pickle-perf
 }
 
 SkinManageDialog::~SkinManageDialog()
 {
-    delete m_ui;
-    if (m_skinPreview) {
-        delete m_skinPreview;
-    }
+    delete m_ui;  // pickle-perf: the preview is a child widget now, it goes with the dialog
 }
 
 void SkinManageDialog::activated(QModelIndex index)

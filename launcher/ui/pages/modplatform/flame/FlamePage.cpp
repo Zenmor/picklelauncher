@@ -38,6 +38,7 @@
 #include "modplatform/ModIndex.h"
 #include "modplatform/ResourceAPI.h"
 #include "ui/dialogs/CustomMessageBox.h"
+#include "ui/library/LoadingSkeleton.h"  // pickle-library
 #include "ui/widgets/ModFilterWidget.h"
 #include "ui_FlamePage.h"
 
@@ -91,6 +92,9 @@ FlamePage::FlamePage(NewInstanceDialog* dialog, QWidget* parent)
     m_ui->packView->setItemDelegate(new ProjectItemDelegate(this));
     m_ui->packDescription->setMetaEntry("FlamePacks");
     createFilterWidget();
+    // pickle-library: placeholder rows while the list loads, and a line where the description goes until a pack is picked
+    LoadingSkeleton::attach(m_ui->packView, [this] { return m_listModel->hasActiveSearchJob(); });
+    m_ui->packDescription->setPlaceholderText(tr("Select a modpack to see its description."));
 }
 
 FlamePage::~FlamePage()

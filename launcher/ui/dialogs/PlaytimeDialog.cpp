@@ -2,18 +2,22 @@
 
 #include "PlaytimeDialog.h"
 
+#include <QClipboard>
 #include <QDateTime>
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QFrame>
+#include <QGuiApplication>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
 #include <QPainter>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QStyleOptionProgressBar>
 #include <QStyledItemDelegate>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "Application.h"
@@ -21,6 +25,11 @@
 #include "MMCTime.h"
 #include "PlaytimeDetails.h"
 #include "PlaytimeDetailsCollector.h"
+#include "CopyLinkButton.h"
+#include "PlaytimeIcons.h"
+#include "PlaytimeShare.h"
+#include "RecapDialog.h"
+#include "ui/library/RoundedIcon.h"
 
 namespace {
 
@@ -28,6 +37,7 @@ enum Column { NameColumn, TimeColumn, ShareColumn, BarColumn, ColumnCount };
 
 constexpr int BarSteps = 1000;
 constexpr int BarWidth = 120;
+constexpr int IconSide = 24;
 
 QString duration(qint64 seconds)
 {
@@ -66,6 +76,7 @@ class BarDelegate : public QStyledItemDelegate {
 
         QStyleOptionProgressBar bar;
         bar.initFrom(option.widget);
+        bar.state |= QStyle::State_Horizontal;  // or the bar fills from the bottom
         bar.rect = option.rect.adjusted(4, 7, -4, -7);
         bar.minimum = 0;
         bar.maximum = BarSteps;
@@ -91,6 +102,7 @@ PlaytimeDialog::PlaytimeDialog(const PlaytimeBreakdown::Result& breakdown, QWidg
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setShowGrid(false);
+    table->setIconSize({ IconSide, IconSide });
     table->verticalHeader()->hide();
     auto* header = table->horizontalHeader();
     header->setSectionResizeMode(NameColumn, QHeaderView::Stretch);
@@ -98,6 +110,10 @@ PlaytimeDialog::PlaytimeDialog(const PlaytimeBreakdown::Result& breakdown, QWidg
     header->setSectionResizeMode(ShareColumn, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(BarColumn, QHeaderView::Fixed);
     header->resizeSection(BarColumn, BarWidth);
+    // the headings line up with their column, like the values under them
+    table->horizontalHeaderItem(NameColumn)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    table->horizontalHeaderItem(TimeColumn)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    table->horizontalHeaderItem(ShareColumn)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
 
     for (int i = 0; i < breakdown.rows.size(); ++i) {
         const auto& row = breakdown.rows[i];
@@ -106,6 +122,7 @@ PlaytimeDialog::PlaytimeDialog(const PlaytimeBreakdown::Result& breakdown, QWidg
         auto* name = textItem(deletedCustom ? tr("Deleted custom instances") : row.name);
         if (deletedCustom)
             name->setToolTip(tr("The time of deleted instances that were not part of a modpack cannot be split by name."));
+        name->setIcon(Library::roundedIcon(PlaytimeIcons::icon(row.key), IconSide, devicePixelRatioF()));
         table->setItem(i, NameColumn, name);
 
         table->setItem(i, TimeColumn, textItem(duration(row.seconds), Qt::AlignRight));
@@ -137,6 +154,22 @@ PlaytimeDialog::PlaytimeDialog(const PlaytimeBreakdown::Result& breakdown, QWidg
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    if (!breakdown.rows.isEmpty()) {
+        // the names as the table shows them
+        auto named = breakdown;
+        for (int i = 0; i < named.rows.size(); ++i)
+            named.rows[i].name = table->item(i, NameColumn)->text();
+
+        auto* copy = buttons->addButton(tr("Copy Text"), QDialogButtonBox::ActionRole);
+        connect(copy, &QPushButton::clicked, this, [copy, named] {
+            QGuiApplication::clipboard()->setText(PlaytimeShare::toText(named, duration));
+            copy->setText(tr("Copied"));
+            QTimer::singleShot(2000, copy, [copy] { copy->setText(tr("Copy Text")); });
+        });
+        buttons->addButton(new CopyLinkButton([named] { return PlaytimeShare::toRequest(named.rows, PlaytimeIcons::builtInName); }, this), QDialogButtonBox::ActionRole);
+        auto* lookBack = buttons->addButton(RecapDialog::title(), QDialogButtonBox::ActionRole);
+        connect(lookBack, &QPushButton::clicked, this, [this] { RecapDialog(this).exec(); });
+    }
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(total);

@@ -124,6 +124,9 @@ QVariant ModFolderModel::data(const QModelIndex& index, int role) const
             break;
         case Qt::DecorationRole: {
             if (column == ImageColumn) {
+                // pickle-perf: the copy kept by onParseSucceeded; a mod not parsed yet (or renamed) takes the old path
+                if (auto it = m_icons.constFind(at(row).internal_id()); it != m_icons.constEnd())
+                    return *it;
                 return at(row).icon({ 32, 32 }, Qt::AspectRatioMode::KeepAspectRatioByExpanding);
             }
             break;
@@ -231,6 +234,40 @@ Task* ModFolderModel::createParseTask(Resource& resource)
     return new LocalModParseTask(m_next_resolution_ticket, resource.type(), resource.fileinfo());
 }
 
+// pickle-perf: the base class hands each parse task to a ConcurrentTask, which starts it with a queued call to the
+// task's own thread, the UI thread: 427 mods blocked the window for 10 seconds. Here the tasks run on the thread
+// pool. The results still arrive on the UI thread (queued connections).
+void ModFolderModel::resolveResource(Resource::Ptr res)
+{
+    if (!res->shouldResolve())
+        return;
+
+    Task::Ptr task{ createParseTask(*res) };
+    if (!task)
+        return;
+
+    int ticket = m_next_resolution_ticket.fetch_add(1);
+
+    res->setResolving(true, ticket);
+    m_active_parse_tasks.insert(ticket, task);
+
+    connect(
+        task.get(), &Task::succeeded, this, [this, ticket, res] { onParseSucceeded(ticket, res->internal_id()); },
+        Qt::ConnectionType::QueuedConnection);
+    connect(
+        task.get(), &Task::failed, this, [this, ticket, res] { onParseFailed(ticket, res->internal_id()); },
+        Qt::ConnectionType::QueuedConnection);
+    connect(
+        task.get(), &Task::finished, this,
+        [this, ticket] {
+            m_active_parse_tasks.remove(ticket);
+            emit parseFinished();
+        },
+        Qt::ConnectionType::QueuedConnection);
+
+    // the lambda keeps the task alive until run() has returned
+    QThreadPool::globalInstance()->start([task] { task->run(); });
+}
 bool ModFolderModel::isValid()
 {
     return m_dir.exists() && m_dir.isReadable();
@@ -255,8 +292,17 @@ void ModFolderModel::onParseSucceeded(int ticket, QString mod_id)
     if (result && resource) {
         auto* mod = static_cast<Mod*>(resource.get());
         mod->finishResolvingWithDetails(std::move(result->details));
+        if (!result->icon.isNull()) {
+            mod->setIcon(result->icon);  // pickle-perf: decoded by the parse task, painting no longer opens the jar
+            // pickle-perf: the list's 32 px icon is kept here, so an eviction from QPixmapCache does not reopen the jar;
+            // fitted inside 32 x 32, so a wide banner (YUNG's mods) stays in its column
+            m_icons.insert(mod_id, QPixmap::fromImage(result->icon.scaled({ 32, 32 }, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        } else {
+            m_icons.remove(mod_id);  // pickle-perf: a jar replaced by one without an icon
+        }
     }
     emit dataChanged(index(row, RequiresColumn), index(row, RequiredByColumn));
+    emit dataChanged(index(row, ImageColumn), index(row, ImageColumn), { Qt::DecorationRole });  // pickle-perf
 }
 
 Mod* findById(QSet<Mod*> mods, QString modId)
@@ -269,6 +315,13 @@ void ModFolderModel::onParseFinished()
 {
     if (hasPendingParseTasks()) {
         return;
+    }
+    // pickle-perf: drop the icons of mods that are gone (deleted, or renamed by disable/enable)
+    for (auto it = m_icons.begin(); it != m_icons.end();) {
+        if (m_resources_index.contains(it.key()))
+            ++it;
+        else
+            it = m_icons.erase(it);
     }
     auto modsList = allMods();
     auto mods = QSet(modsList.begin(), modsList.end());

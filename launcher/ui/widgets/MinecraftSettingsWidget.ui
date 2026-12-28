@@ -24,14 +24,34 @@
     <number>0</number>
    </property>
    <item>
-    <widget class="QCommandLinkButton" name="openGlobalSettingsButton">
-     <property name="text">
-      <string>Open &amp;Global Settings</string>
-     </property>
-     <property name="description">
-      <string>The settings here are overrides for global settings.</string>
-     </property>
-    </widget>
+    <layout class="QHBoxLayout" name="globalSettingsLayout">
+     <item>
+      <widget class="QLabel" name="globalSettingsLabel">
+       <property name="text">
+        <string>The settings here are overrides for global settings.</string>
+       </property>
+       <property name="wordWrap">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="openGlobalSettingsButton">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="text">
+        <string>Open &amp;Global Settings</string>
+       </property>
+       <property name="icon">
+        <iconset theme="settings"/>
+       </property>
+      </widget>
+     </item>
+    </layout>
    </item>
    <item>
     <widget class="QTabWidget" name="settingsTabs">
@@ -855,7 +875,6 @@ It is most likely you will need to change the path - please refer to the mod's w
   </customwidget>
  </customwidgets>
  <tabstops>
-  <tabstop>openGlobalSettingsButton</tabstop>
   <tabstop>settingsTabs</tabstop>
   <tabstop>scrollArea</tabstop>
 
@@ -927,6 +946,7 @@ It is most likely you will need to change the path - please refer to the mod's w
   <tabstop>enableMangoHud</tabstop>
   <tabstop>useDiscreteGpuCheck</tabstop>
   <tabstop>useZink</tabstop>
+  <tabstop>openGlobalSettingsButton</tabstop>
  </tabstops>
  <resources/>
  <connections/>

@@ -66,6 +66,18 @@ ecm_add_test(PlaytimeDetails_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSI
 ecm_add_test(PlaytimeLedger_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
     TEST_NAME PlaytimeLedger)
 
+ecm_add_test(GameHistory_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME GameHistory)
+
+ecm_add_test(PlaySessions_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME PlaySessions)
+
+ecm_add_test(PlaytimeShare_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test
+    TEST_NAME PlaytimeShare)
+
+ecm_add_test(SharedGameOptions_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test  # pickle-gameoptions
+    TEST_NAME SharedGameOptions)
+
 ecm_add_test(SharedPack_test.cpp LINK_LIBRARIES Launcher_logic Qt${QT_VERSION_MAJOR}::Test  # pickle-sharedpack
     TEST_NAME SharedPack)
 

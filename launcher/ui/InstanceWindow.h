@@ -47,7 +47,7 @@
 
 #include "QObjectPtr.h"
 
-class QPushButton;
+class InstanceChrome;  // pickle-library
 class PageContainer;
 class InstanceWindow : public QMainWindow, public BasePageContainer {
     Q_OBJECT
@@ -68,8 +68,13 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
     // request closing the window (from a page)
     bool requestClose() override;
 
+    // pickle-library: a page of the main window (made with a parent) until it is popped out into a window of its own
+    bool isEmbedded() const { return m_embedded; }
+    void popOut();
+
    signals:
     void isClosing();
+    void poppedOut();  // pickle-library
 
    private slots:
     void instanceLaunchTaskChanged(LaunchTask* proc);
@@ -87,7 +92,6 @@ class InstanceWindow : public QMainWindow, public BasePageContainer {
     BaseInstance* m_instance;
     bool m_doNotSave = false;
     PageContainer* m_container = nullptr;
-    QPushButton* m_closeButton = nullptr;
-    QToolButton* m_launchButton = nullptr;
-    QPushButton* m_killButton = nullptr;
+    InstanceChrome* m_chrome = nullptr;  // pickle-library: header and tabs instead of the page list and the button row
+    bool m_embedded = false;             // pickle-library
 };

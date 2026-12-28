@@ -28,6 +28,7 @@
 #include "minecraft/skins/SkinList.h"
 #include "minecraft/skins/SkinModel.h"
 #include "ui/dialogs/skins/draw/SkinOpenGLWindow.h"
+#include "ui/library/SkinPreviewWidget.h"  // pickle-perf
 
 namespace Ui {
 class SkinManageDialog;
@@ -69,6 +70,6 @@ class SkinManageDialog : public QDialog, public SkinProvider {
     CapeList* m_capesList;
     QString m_selectedSkinKey;
     QHash<QString, QImage> m_capes;
-    SkinOpenGLWindow* m_skinPreview = nullptr;
+    SkinPreviewWidget* m_skinPreview = nullptr;  // pickle-perf: was the OpenGL window
     QLabel* m_skinPreviewLabel = nullptr;
 };

@@ -40,6 +40,8 @@
 #include <QDialog>
 #include <memory>
 
+#include "Application.h"
+#include "settings/SettingsObject.h"
 #include "ui/pages/BasePage.h"
 
 namespace Ui {
@@ -57,6 +59,7 @@ class ProxyPage : public QWidget, public BasePage {
     QIcon icon() const override { return QIcon::fromTheme("proxy"); }
     QString id() const override { return "proxy-settings"; }
     QString helpPage() const override { return "Proxy-settings"; }
+    bool shouldDisplay() const override { return APPLICATION->settings()->get("ShowAdvancedSettings").toBool(); }  // pickle-library
     bool apply() override;
     void retranslate() override;
 

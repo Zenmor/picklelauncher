@@ -75,6 +75,22 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
 {
     ui->setupUi(this);
     m_quickplay = extra_info.contains("pickle-quickplay");  // pickle-quickplay
+    m_browse = extra_info.contains("pickle-browse");        // pickle-library
+    if (m_browse) {  // pickle-library: a compact header on the Browse page, the icon, name and group on one row
+        auto* grid = ui->gridLayout_2;
+        for (QWidget* widget : { static_cast<QWidget*>(ui->iconButton), static_cast<QWidget*>(ui->nameLabel),
+                                 static_cast<QWidget*>(ui->instNameTextBox), static_cast<QWidget*>(ui->groupLabel),
+                                 static_cast<QWidget*>(ui->groupBox) })
+            grid->removeWidget(widget);
+        ui->iconButton->setIconSize(QSize(32, 32));
+        grid->addWidget(ui->iconButton, 0, 0);
+        grid->addWidget(ui->nameLabel, 0, 1);
+        grid->addWidget(ui->instNameTextBox, 0, 2);
+        grid->addWidget(ui->groupLabel, 0, 3);
+        grid->addWidget(ui->groupBox, 0, 4);
+        grid->setColumnStretch(2, 3);
+        grid->setColumnStretch(4, 2);
+    }
 
     setWindowIcon(QIcon::fromTheme("new"));
 
@@ -120,6 +136,9 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
     CancelButton->setAutoDefault(false);
     CancelButton->setText(tr("Cancel"));
     connect(CancelButton, &QPushButton::clicked, this, &NewInstanceDialog::reject);
+    CancelButton->setVisible(!m_browse);  // pickle-library: a page has nothing to cancel
+    if (m_browse)
+        OkButton->setText(tr("Install"));
 
     auto HelpButton = m_buttons->button(QDialogButtonBox::Help);
     HelpButton->setDefault(false);
@@ -149,7 +168,8 @@ NewInstanceDialog::NewInstanceDialog(const QString& initialGroup,
 
 void NewInstanceDialog::reject()
 {
-    APPLICATION->settings()->set("NewInstanceGeometry", QString::fromUtf8(saveGeometry().toBase64()));
+    if (!m_browse)  // pickle-library: the page has no geometry of its own
+        APPLICATION->settings()->set("NewInstanceGeometry", QString::fromUtf8(saveGeometry().toBase64()));
 
     // This is just so that the pages get the close() call and can react to it, if needed.
     m_container->prepareToClose();
@@ -159,7 +179,8 @@ void NewInstanceDialog::reject()
 
 void NewInstanceDialog::accept()
 {
-    APPLICATION->settings()->set("NewInstanceGeometry", QString::fromUtf8(saveGeometry().toBase64()));
+    if (!m_browse)  // pickle-library
+        APPLICATION->settings()->set("NewInstanceGeometry", QString::fromUtf8(saveGeometry().toBase64()));
     importIconNow();
 
     // This is just so that the pages get the close() call and can react to it, if needed.
@@ -176,6 +197,15 @@ QList<BasePage*> NewInstanceDialog::getPages()
         if (APPLICATION->capabilities() & Application::SupportsFlame)
             pages.append(new FlamePage(this));
         pages.append(new ModrinthPage(this));
+        return pages;
+    }
+    if (m_browse) {  // pickle-library: the stores, Modrinth first
+        pages.append(new ModrinthPage(this));
+        if (APPLICATION->capabilities() & Application::SupportsFlame)
+            pages.append(new FlamePage(this));
+        pages.append(new FtbPage(this));
+        pages.append(new AtlPage(this));
+        pages.append(new TechnicPage(this));
         return pages;
     }
 
@@ -198,6 +228,11 @@ QList<BasePage*> NewInstanceDialog::getPages()
 QString NewInstanceDialog::selectedPageId() const  // pickle-quickplay
 {
     return m_container->selectedPage()->id();
+}
+
+void NewInstanceDialog::selectPage(const QString& pageId)  // pickle-library
+{
+    m_container->selectPage(pageId);
 }
 
 QString NewInstanceDialog::dialogTitle()

@@ -49,6 +49,7 @@
 #include "Markdown.h"
 #include "StringUtils.h"
 
+#include "ui/library/LoadingSkeleton.h"  // pickle-library
 #include "ui/widgets/ProjectItem.h"
 
 #include "net/ApiDownload.h"
@@ -94,6 +95,9 @@ ModrinthPage::ModrinthPage(NewInstanceDialog* dialog, QWidget* parent)
 
     m_ui->packView->setItemDelegate(new ProjectItemDelegate(this));
     m_ui->packDescription->setMetaEntry(metaEntryBase());
+    // pickle-library: placeholder rows while the list loads, and a line where the description goes until a pack is picked
+    LoadingSkeleton::attach(m_ui->packView, [this] { return m_model->hasActiveSearchJob(); });
+    m_ui->packDescription->setPlaceholderText(tr("Select a modpack to see its description."));
 }
 
 ModrinthPage::~ModrinthPage()

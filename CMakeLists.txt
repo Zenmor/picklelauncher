@@ -47,16 +47,22 @@ if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     )
 
     add_link_options(
-        # /LTCG allows for linking wholy optimizated programs
         # /MANIFEST:NO disables generating a manifest file, we instead provide our own
         # /STACK sets the stack reserve size, ATL's pack list needs 3-4 MiB as of November 2022, provide 8 MiB
-        "$<$<COMPILE_LANGUAGE:C,CXX>:/LTCG;/MANIFEST:NO;/STACK:8388608>"
+        "$<$<COMPILE_LANGUAGE:C,CXX>:/MANIFEST:NO;/STACK:8388608>"
     )
 
-    # /GL enables whole program optimizations
-    # NOTE: With Clang, this is implemented as regular LTO and only used during linking
-    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-        add_compile_options("$<$<AND:$<CONFIG:Release,RelWithDebInfo>,$<COMPILE_LANGUAGE:C,CXX>>:/GL>")
+    # pickle: whole program optimization stays on unless ENABLE_LTO is explicitly OFF (local builds),
+    # since it makes every test exe link redo code generation for the whole launcher library
+    if(NOT DEFINED ENABLE_LTO OR ENABLE_LTO)
+        # /LTCG allows for linking wholy optimizated programs
+        add_link_options("$<$<COMPILE_LANGUAGE:C,CXX>:/LTCG>")
+
+        # /GL enables whole program optimizations
+        # NOTE: With Clang, this is implemented as regular LTO and only used during linking
+        if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+            add_compile_options("$<$<AND:$<CONFIG:Release,RelWithDebInfo>,$<COMPILE_LANGUAGE:C,CXX>>:/GL>")
+        endif()
     endif()
 
     # See https://github.com/ccache/ccache/issues/1040
@@ -180,8 +186,8 @@ set(Launcher_LEGACY_FMLLIBS_BASE_URL "https://files.prismlauncher.org/fmllibs/" 
 
 ######## Set version numbers ########
 set(Launcher_VERSION_MAJOR 11)
-set(Launcher_VERSION_MINOR 1)
-set(Launcher_VERSION_PATCH 4)
+set(Launcher_VERSION_MINOR 2)
+set(Launcher_VERSION_PATCH 0)
 
 set(Launcher_VERSION_NAME "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}")
 set(Launcher_VERSION_NAME4 "${Launcher_VERSION_MAJOR}.${Launcher_VERSION_MINOR}.${Launcher_VERSION_PATCH}.0")

@@ -274,6 +274,10 @@ set(MINECRAFT_SOURCES
     minecraft/launch/MinecraftTarget.h
     minecraft/launch/PrintInstanceInfo.cpp
     minecraft/launch/PrintInstanceInfo.h
+    gameoptions/SharedGameOptions.h  # pickle-gameoptions
+    gameoptions/SharedGameOptions.cpp
+    gameoptions/SharedGameOptionsStep.h
+    gameoptions/SharedGameOptionsStep.cpp
     minecraft/launch/ReconstructAssets.cpp
     minecraft/launch/ReconstructAssets.h
     minecraft/launch/ScanModFolders.cpp
@@ -500,6 +504,8 @@ set(API_SOURCES
 
     modplatform/ResourceAPI.h
     modplatform/ResourceAPI.cpp
+    modplatform/SearchCache.h  # pickle-perf
+    modplatform/SearchCache.cpp
 
     modplatform/EnsureMetadataTask.h
     modplatform/EnsureMetadataTask.cpp
@@ -841,6 +847,16 @@ set(QUICKPLAY_SOURCES
     ui/dialogs/QuickplayDialog.cpp
     ui/dialogs/PlaytimeDialog.h  # pickle-playtime
     ui/dialogs/PlaytimeDialog.cpp
+    ui/dialogs/CopyLinkButton.h
+    ui/dialogs/CopyLinkButton.cpp
+    ui/dialogs/PlaytimeIcons.h
+    ui/dialogs/PlaytimeIcons.cpp
+    ui/dialogs/RecapDialog.h
+    ui/dialogs/RecapDialog.cpp
+    ui/dialogs/RecapView.h
+    ui/dialogs/RecapView.cpp
+    ui/widgets/SharedGameOptionsBox.h  # pickle-gameoptions
+    ui/widgets/SharedGameOptionsBox.cpp
     ui/pages/global/QuickplayPage.h
     ui/pages/global/QuickplayPage.cpp
 )
@@ -909,6 +925,12 @@ SET(LAUNCHER_SOURCES
     PlaytimeDetails.cpp
     PlaytimeDetailsCollector.h
     PlaytimeDetailsCollector.cpp
+    GameHistory.h  # pickle-playtime
+    GameHistory.cpp
+    PlaySessions.h
+    PlaySessions.cpp
+    PlaytimeShare.h
+    PlaytimeShare.cpp
 
     # Super secret!
     KonamiCode.h
@@ -967,6 +989,12 @@ SET(LAUNCHER_SOURCES
     ui/themes/CustomTheme.h
     ui/themes/DarkTheme.cpp
     ui/themes/DarkTheme.h
+    ui/themes/PickleTheme.cpp
+    ui/themes/PickleTheme.h
+    ui/themes/PickleColors.cpp
+    ui/themes/PickleColors.h
+    ui/themes/PickleThemeOptions.cpp
+    ui/themes/PickleThemeOptions.h
     ui/themes/ITheme.cpp
     ui/themes/ITheme.h
     ui/themes/HintOverrideProxyStyle.cpp
@@ -1280,6 +1308,34 @@ SET(LAUNCHER_SOURCES
     ui/instanceview/InstanceDelegate.h
     ui/instanceview/VisualGroup.cpp
     ui/instanceview/VisualGroup.h
+
+    # pickle-library
+    ui/library/AppearanceSetup.h
+    ui/library/AppearanceSetup.cpp
+    ui/library/DialogHost.h
+    ui/library/DialogHost.cpp
+    ui/library/InstanceChrome.h
+    ui/library/InstanceChrome.cpp
+    ui/library/InstanceSummary.h
+    ui/library/InstanceSummary.cpp
+    ui/library/LibraryDelegate.h
+    ui/library/LibraryDelegate.cpp
+    ui/library/RoundedIcon.h
+    ui/library/RoundedIcon.cpp
+    ui/library/LibraryShell.h
+    ui/library/LibraryShell.cpp
+    ui/library/LibraryNavBar.h
+    ui/library/LibraryNavBar.cpp
+    ui/library/LibraryPages.h
+    ui/library/LibraryPages.cpp
+    ui/library/LoadingSkeleton.h
+    ui/library/LoadingSkeleton.cpp
+    ui/library/SkinPreviewWidget.h
+    ui/library/SkinPreviewWidget.cpp
+    ui/library/WorkingSetTrim.h
+    ui/library/WorkingSetTrim.cpp
+    ui/library/WindowFrame.h
+    ui/library/WindowFrame.cpp
 )
 
 if (APPLE)
@@ -1399,6 +1455,8 @@ qt_add_resources(LAUNCHER_RESOURCES
     resources/breeze_light/breeze_light.qrc
     resources/OSX/OSX.qrc
     resources/iOS/iOS.qrc
+    resources/pickle-theme/pickle_theme.qrc
+    resources/pickle_icons/pickle_icons.qrc
     resources/flat/flat.qrc
     resources/flat_white/flat_white.qrc
     resources/documents/documents.qrc
@@ -1484,6 +1542,9 @@ target_link_libraries(Launcher_logic
     ${Launcher_QT_DBUS}
     ${Launcher_QT_LIBS}
 )
+if(WIN32)
+    target_link_libraries(Launcher_logic dwmapi)  # pickle-library: ui/library/WindowFrame
+endif()
 target_link_libraries(Launcher_logic
     cmark::cmark
     LocalPeer

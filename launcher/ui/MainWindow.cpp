@@ -112,6 +112,13 @@
 #include "ui/instanceview/InstanceDelegate.h"
 #include "ui/instanceview/InstanceProxyModel.h"
 #include "ui/instanceview/InstanceView.h"
+#include "ui/library/DialogHost.h"       // pickle-library
+#include "ui/library/LibraryDelegate.h"  // pickle-library
+#include "ui/library/LibraryNavBar.h"    // pickle-library
+#include "ui/library/LibraryPages.h"     // pickle-library
+#include "ui/library/LibraryShell.h"     // pickle-library
+#include "ui/library/WindowFrame.h"      // pickle-library
+#include "ui/library/WorkingSetTrim.h"   // pickle-perf
 #include "ui/themes/ITheme.h"
 #include "ui/themes/ThemeManager.h"
 #include "ui/widgets/LabeledToolButton.h"
@@ -251,11 +258,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     // add the toolbar toggles to the view menu
     ui->viewMenu->addAction(ui->instanceToolBar->toggleViewAction());
     ui->viewMenu->addAction(ui->newsToolBar->toggleViewAction());
+    // pickle-library: hidden by default; the new name keeps window states saved before this from showing it again
+    ui->newsToolBar->setObjectName(QStringLiteral("libraryNewsBar"));
+    ui->newsToolBar->hide();
 
     {  // Quickplay: single shared instance with switchable version and mod preset
-        auto* quickplayAction = new QAction(tr("Quickplay"), this);
+        auto* quickplayAction = m_quickplayAction = new QAction(tr("Quickplay"), this);
         quickplayAction->setToolTip(tr("Play a Minecraft version with a mod preset in the shared Quickplay instance"));
-        quickplayAction->setIcon(ui->actionLaunchInstance->icon());
+        quickplayAction->setIcon(QIcon::fromTheme("pickle-quickplay", ui->actionLaunchInstance->icon()));  // pickle-library
         connect(quickplayAction, &QAction::triggered, this, [this] { QuickplayDialog::run(this); });
         ui->mainToolBar->insertAction(ui->actionAddInstance, quickplayAction);
         ui->fileMenu->insertAction(ui->actionAddInstance, quickplayAction);
@@ -263,26 +273,24 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     }
     {  // pickle-sharedpack: join a pack with an invite, look for new revisions of the packs we follow
         auto* joinAction = new QAction(tr("Join Shared Pack"), this);
+        joinAction->setObjectName(QStringLiteral("actionJoinSharedPack"));  // pickle-library: also in the nav bar's More menu
         connect(joinAction, &QAction::triggered, this, [this] { SharedPackUi::join(this); });
         ui->fileMenu->insertAction(ui->actionAddInstance, joinAction);
         joinAction->setProperty("pickleHideInInstanceMenu", true);  // it belongs to the window, not to one instance
         auto* publishAction = new QAction(tr("Publish Shared Pack"), this);
+        publishAction->setObjectName(QStringLiteral("actionPublishSharedPack"));  // pickle-library
         connect(publishAction, &QAction::triggered, this, [this] {
             m_selectedInstance ? SharedPackUi::publish(this, m_selectedInstance->id())
                                : SharedPackUi::showMessage(this, tr("Publish Shared Pack"), tr("Select an instance first."), QMessageBox::Information);
         });
         ui->fileMenu->insertAction(ui->actionAddInstance, publishAction);
-        // The File menu is hidden by default on Windows (Alt): this toolbar button is where Join and Publish can be found.
-        auto* sharedPacksAction = new QAction(tr("Shared Packs"), this);
-        sharedPacksAction->setToolTip(tr("Join a shared pack with an invite, or publish one"));
-        sharedPacksAction->setIcon(ui->actionCreateInstanceShortcut->icon());
-        auto* sharedPacksMenu = new QMenu(this);
-        sharedPacksMenu->addAction(joinAction);
-        sharedPacksMenu->addAction(publishAction);
-        sharedPacksAction->setMenu(sharedPacksMenu);
-        ui->mainToolBar->insertAction(ui->actionAddInstance, sharedPacksAction);
-        if (auto* sharedPacksButton = qobject_cast<QToolButton*>(ui->mainToolBar->widgetForAction(sharedPacksAction)))
-            sharedPacksButton->setPopupMode(QToolButton::InstantPopup);
+        // pickle-library: the nav bar's Skin Editor tab opens the account's skin dialog; Join and Publish are in the More menu,
+        // shared packs are instances in the library (group by Instance Type)
+        auto* skinEditorAction = new QAction(tr("Skin Editor"), this);
+        skinEditorAction->setObjectName(QStringLiteral("actionSkinEditor"));
+        skinEditorAction->setToolTip(tr("Change your skin and cape"));
+        skinEditorAction->setIcon(QIcon::fromTheme("accounts", ui->actionCreateInstanceShortcut->icon()));
+        ui->mainToolBar->insertAction(ui->actionAddInstance, skinEditorAction);
         SharedPackUi::start(this);
     }
 
@@ -332,9 +340,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         view = new InstanceView(ui->centralWidget);
 
         view->setSelectionMode(QAbstractItemView::SingleSelection);
-        // FIXME: leaks ListViewDelegate
-        auto delegate = new ListViewDelegate(this);
+        // pickle-library: cards / compact tiles / list rows instead of upstream's icon grid
+        auto delegate = new LibraryDelegate(this);
+        delegate->setMode(LibraryDelegate::modeFromString(APPLICATION->settings()->get("LibraryViewMode").toString()));
         view->setItemDelegate(delegate);
+        view->setItemWidth(delegate->itemWidth());
+        view->setFullWidthItems(delegate->mode() == LibraryDelegate::Mode::List);
+        view->setSpacing(LibraryDelegate::spacingFor(delegate->mode()));
+        view->viewport()->setBackgroundRole(QPalette::Window);
         view->setFrameShape(QFrame::NoFrame);
         // do not show ugly blue border on the mac
         view->setAttribute(Qt::WA_MacShowFocusRect, false);
@@ -383,7 +396,34 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
         view->setSourceOfGroupCollapseStatus(
             [](const QString& groupName) -> bool { return APPLICATION->instances()->isGroupCollapsed(groupName); });
         connect(view, &InstanceView::groupStateChanged, APPLICATION->instances(), &InstanceList::on_GroupStateChanged);
-        ui->horizontalLayout->addWidget(view);
+        // pickle-library: header, filter row, the view and the instance panel replace the instance toolbar
+        LibraryActions actions;
+        actions.addInstance = ui->actionAddInstance;
+        actions.quickplay = m_quickplayAction;
+        actions.launch = ui->actionLaunchInstance;
+        actions.kill = ui->actionKillInstance;
+        actions.edit = ui->actionEditInstance;
+        actions.folder = ui->actionViewSelectedInstFolder;
+        actions.rename = ui->actionRenameInstance;
+        actions.changeGroup = ui->actionChangeInstGroup;
+        actions.copy = ui->actionCopyInstance;
+        actions.exportInstance = ui->actionExportInstance;
+        actions.shortcut = ui->actionCreateInstanceShortcut;
+        actions.remove = ui->actionDeleteInstance;
+        actions.changeIcon = ui->actionChangeInstIcon;
+        m_library = new LibraryShell(view, proxymodel, delegate, actions, ui->centralWidget);
+        connect(m_library, &LibraryShell::playtimeClicked, this, [this] { PlaytimeDialog::run(this); });
+        connect(m_library, &LibraryShell::instanceActionRequested, this, [this](const QString& id, QAction* action) {  // pickle-library: select it, then act (Launch keeps the "already running" question)
+            setSelectedInstanceById(id);
+            if (m_selectedInstance && m_selectedInstance->id() == id)
+                action->trigger();
+        });
+        ui->horizontalLayout->addWidget(m_library);
+        // parked outside the window so restoreState() cannot bring it back; the actions stay in use
+        removeToolBar(ui->instanceToolBar);
+        ui->instanceToolBar->setParent(nullptr);
+        ui->instanceToolBar->hide();
+        ui->instanceToolBar->toggleViewAction()->setVisible(false);
     }
     // The cat background
     {
@@ -441,7 +481,51 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent), ui(new Ui::MainWi
     // Add "manage accounts" button, right align
     QWidget* spacer = new QWidget();
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    ui->mainToolBar->insertWidget(ui->actionAccountsButton, spacer);
+    ui->mainToolBar->insertWidget(ui->actionFoldersButton, spacer);  // pickle-library: tools right, pages left
+
+    {  // pickle-library: the main toolbar is the nav bar; Add Instance and Quickplay live in the library header
+        ui->mainToolBar->removeAction(ui->actionAddInstance);
+        ui->mainToolBar->removeAction(m_quickplayAction);
+        // our own title bar on Windows: the nav bar (or the strip over the library) drags the window and holds its buttons
+        WorkingSetTrim::install(this);  // pickle-perf: empties the working set while the launcher is in the background
+        DialogHost::install(this);      // pickle-library: dialogs open inside the window
+        QWidget* windowButtons = nullptr;
+        if (auto* frame = WindowFrame::create(this)) {
+            windowButtons = frame->createButtons(ui->mainToolBar, 55);
+            m_library->titleStrip()->layout()->addWidget(frame->createButtons(m_library->titleStrip(), 36));
+        }
+        const LibraryNavPages pages = setupLibraryNavBar(this, ui->mainToolBar, windowButtons, windowButtons ? m_library->titleStrip() : nullptr);
+        auto* browse = new BrowsePage([this](InstanceTask* task) { instanceFromInstanceTask(task); }, m_library);
+        m_library->addPage(browse);
+        m_libraryAction = pages.library;
+        connect(pages.library, &QAction::triggered, this, [this, pages] { showLibraryPage(nullptr, pages.library); });
+        connect(pages.browse, &QAction::triggered, this, [this, browse, pages] { showLibraryPage(browse, pages.browse); });
+        // an install from Browse shows up in the library, with its progress
+        connect(APPLICATION->instances(), &InstanceList::instanceSelectRequest, this,
+                [this, pages] { showLibraryPage(nullptr, pages.library); });
+        if (pages.skinEditor) {
+            auto* skinEditor = new SkinEditorPage(m_library);
+            m_library->addPage(skinEditor);
+            connect(pages.skinEditor, &QAction::triggered, this, [this, skinEditor, pages] { showLibraryPage(skinEditor, pages.skinEditor); });
+        }
+        if (pages.moreMenu) {
+            pages.moreMenu->addSeparator();
+            for (const char* name : { "actionJoinSharedPack", "actionPublishSharedPack" })
+                if (auto* action = findChild<QAction*>(QLatin1String(name)))
+                    pages.moreMenu->addAction(action);
+        }
+        if (pages.settings) {  // the action keeps its slot (on_actionSettings_triggered), which opens the page
+            m_settingsPage = new SettingsPage(m_library);
+            m_library->addPage(m_settingsPage);
+        }
+        {  // pickle-library: View Launcher Logs opens a page instead of a window
+            auto* logs = new LogsPage(m_library);
+            m_library->addPage(logs);
+            disconnect(ui->actionViewLog, &QAction::triggered, this, nullptr);
+            connect(ui->actionViewLog, &QAction::triggered, this, [this, logs] { showLibraryPage(logs, nullptr); });
+            connect(logs, &LogsPage::closeRequested, this, [this] { showLibraryPage(nullptr, m_libraryAction); });
+        }
+    }
 
     // Use undocumented property... https://stackoverflow.com/questions/7121718/create-a-scrollbar-in-a-submenu-qt
     ui->accountsMenu->setStyleSheet("QMenu { menu-scrollable: 1; }");
@@ -521,9 +605,13 @@ void MainWindow::retranslateUi()
     changeIconButton->setToolTip(ui->actionChangeInstIcon->toolTip());
     renameButton->setToolTip(ui->actionRenameInstance->toolTip());
 
+    // pickle-library: the .ui names upstream's launcher; the zip is this launcher's own format
+    ui->actionExportInstanceZip->setText(tr("%1 (zip)").arg(BuildConfig.LAUNCHER_DISPLAYNAME));
+
     // replace the %1 with the launcher display name in some actions
-    if (helpMenuButton->toolTip().contains("%1"))
-        helpMenuButton->setToolTip(helpMenuButton->toolTip().arg(BuildConfig.LAUNCHER_DISPLAYNAME));
+    // pickle-library: the Help button now lives in the nav bar's More menu (its tool button is gone), so fix the action
+    if (ui->actionHelpButton->toolTip().contains("%1"))
+        ui->actionHelpButton->setToolTip(ui->actionHelpButton->toolTip().arg(BuildConfig.LAUNCHER_DISPLAYNAME));
 
     for (auto action : ui->helpMenu->actions()) {
         if (action->text().contains("%1"))
@@ -533,7 +621,10 @@ void MainWindow::retranslateUi()
     }
 }
 
-MainWindow::~MainWindow() {}
+MainWindow::~MainWindow()
+{
+    delete ui->instanceToolBar;  // pickle-library: parked without a parent, see the constructor
+}
 
 QMenu* MainWindow::createPopupMenu()
 {
@@ -552,7 +643,7 @@ void MainWindow::setStatusBarVisibility(bool state)
 }
 void MainWindow::lockToolbars(bool state)
 {
-    ui->mainToolBar->setMovable(!state);
+    ui->mainToolBar->setMovable(false);  // pickle-library: the nav bar is placed by its Move button
     ui->instanceToolBar->setMovable(!state);
     ui->newsToolBar->setMovable(!state);
     APPLICATION->settings()->set("ToolbarsLocked", state);
@@ -1433,7 +1524,66 @@ void MainWindow::checkForUpdates()
 
 void MainWindow::on_actionSettings_triggered()
 {
+    if (m_settingsPage) {  // pickle-library: a page of the window
+        m_settingsPage->open("global-settings");
+        showLibraryPage(m_settingsPage, ui->actionSettings);
+        return;
+    }
     APPLICATION->ShowGlobalSettings(this, "global-settings");
+}
+
+void MainWindow::showLibraryPage(QWidget* page, QAction* action)  // pickle-library
+{
+    // leaving an instance page closes it (its pages save, like closing the window); a page that refuses keeps the user there
+    if (m_instancePage && page != m_instancePage && !m_instancePage->close()) {
+        if (m_libraryAction)
+            m_libraryAction->setChecked(true);
+        return;
+    }
+    // leaving Settings applies it, like OK in the dialog; a page that refuses its values keeps the user there
+    if (m_settingsPage && page != m_settingsPage && !m_settingsPage->leave()) {
+        ui->actionSettings->setChecked(true);
+        return;
+    }
+    if (action)
+        action->setChecked(true);
+    m_library->showPage(page);
+}
+
+QWidget* MainWindow::prepareInstancePage(const QString& instanceId)  // pickle-library
+{
+    if (!m_library || !isVisible())
+        return nullptr;
+    if (m_settingsPage && !m_settingsPage->leave())
+        return nullptr;
+    if (m_instancePage && m_instancePage->instanceId() != instanceId && !m_instancePage->close())
+        return nullptr;
+    return m_library;
+}
+
+void MainWindow::showInstancePage(InstanceWindow* window)  // pickle-library
+{
+    if (m_instancePage != window) {
+        m_instancePage = window;
+        m_library->addPage(window);
+        const auto backToLibrary = [this] {
+            if (m_libraryAction)
+                m_libraryAction->setChecked(true);
+            m_library->showPage(nullptr);
+        };
+        connect(window, &InstanceWindow::isClosing, this, [this, window, backToLibrary] {
+            if (m_library->currentPage() == window)
+                backToLibrary();
+        });
+        connect(window, &InstanceWindow::poppedOut, this, backToLibrary);  // Pop Out is on the page, so it was showing
+    }
+    if (m_libraryAction)
+        m_libraryAction->setChecked(true);
+    m_library->showPage(window);
+    if (isMinimized())
+        showNormal();
+    raise();
+    activateWindow();
 }
 
 void MainWindow::globalSettingsClosed()
@@ -1469,6 +1619,11 @@ void MainWindow::on_actionEditInstance_triggered()
 
 void MainWindow::on_actionManageAccounts_triggered()
 {
+    if (m_settingsPage) {  // pickle-library
+        m_settingsPage->open("accounts");
+        showLibraryPage(m_settingsPage, ui->actionSettings);
+        return;
+    }
     APPLICATION->ShowGlobalSettings(this, "accounts");
 }
 
@@ -1642,9 +1797,18 @@ void MainWindow::on_actionViewSelectedInstFolder_triggered()
 
 void MainWindow::closeEvent(QCloseEvent* event)
 {
+    if (m_instancePage && !m_instancePage->close()) {  // pickle-library: closed here, a child would die without saving or isClosing
+        event->ignore();
+        return;
+    }
+    if (m_settingsPage && !m_settingsPage->leave()) {  // pickle-library: apply an open Settings page first
+        event->ignore();
+        return;
+    }
     // Save the window state and geometry.
     APPLICATION->settings()->set("MainWindowState", QString::fromUtf8(saveState().toBase64()));
     APPLICATION->settings()->set("MainWindowGeometry", QString::fromUtf8(saveGeometry().toBase64()));
+    m_library->saveState();  // pickle-library
     instanceToolbarSetting->set(QString::fromUtf8(ui->instanceToolBar->getVisibilityState().toBase64()));
     event->accept();
     emit isClosing();
@@ -1760,6 +1924,7 @@ void MainWindow::instanceChanged(const QModelIndex& current, [[maybe_unused]] co
         updateInstanceToolIcon(m_selectedInstance->iconKey());
 
         updateLaunchButton();
+        m_library->setInstance(m_selectedInstance);  // pickle-library
 
         APPLICATION->settings()->set("SelectedInstance", m_selectedInstance->id());
 
@@ -1798,6 +1963,8 @@ void MainWindow::selectionBad()
     updateLaunchButton();
     renameButton->setText(tr("Rename Instance"));
     updateInstanceToolIcon("grass");
+    if (m_library)  // pickle-library
+        m_library->setInstance(nullptr);
 
     // ...and then see if we can enable the previously selected instance
     setSelectedInstanceById(APPLICATION->settings()->get("SelectedInstance").toString());
@@ -1838,7 +2005,9 @@ void MainWindow::checkInstancePathForProblems()
 
 void MainWindow::updateStatusCenter()
 {
-    m_statusCenter->setVisible(APPLICATION->settings()->get("ShowGlobalGameTime").toBool());
+    m_statusCenter->setVisible(false);  // pickle-library: the total playtime lives in the library header now
+    if (m_library)
+        m_library->refreshSummary();
 
     int timePlayed = APPLICATION->instances()->getTotalPlayTime();
     if (timePlayed > 0) {

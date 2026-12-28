@@ -47,6 +47,7 @@
 
 class Task;
 class SequentialTask;
+class QPushButton;
 
 namespace Ui {
 class ProgressDialog;
@@ -88,6 +89,7 @@ class ProgressDialog : public QDialog {
    private:
     bool handleImmediateResult(QDialog::DialogCode& result);
     void addTaskProgress(TaskStepProgress const& progress);
+    void updateDetailsVisibility();  // pickle-library
 
    private:
     Ui::ProgressDialog* ui;
@@ -97,5 +99,7 @@ class ProgressDialog : public QDialog {
     QList<QMetaObject::Connection> m_taskConnections;
 
     bool m_is_multi_step = false;
+    bool m_showDetails = false;           // pickle-library: short view by default
+    QPushButton* m_detailsButton = nullptr;  // pickle-library
     QHash<QUuid, SubTaskProgressBar*> taskProgress;
 };

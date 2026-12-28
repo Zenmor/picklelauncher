@@ -40,6 +40,8 @@
 #include "JavaSettingsWidget.h"
 #include "minecraft/MinecraftInstance.h"
 
+class SharedGameOptionsBox;
+
 namespace Ui {
 class MinecraftSettingsWidget;
 }
@@ -60,6 +62,7 @@ class MinecraftSettingsWidget : public QWidget {
     void saveSelectedLoaders();
     void saveDataPacksPath();
     void selectDataPacksFolder();
+    void showAdvancedTabs();  // pickle-library
 
    protected:
     MinecraftInstance* m_instance;
@@ -67,5 +70,6 @@ class MinecraftSettingsWidget : public QWidget {
    public:
     Ui::MinecraftSettingsWidget* m_ui;
     JavaSettingsWidget* m_javaSettings = nullptr;
+    SharedGameOptionsBox* m_sharedGameOptions = nullptr;  // pickle-gameoptions
     bool m_quickPlaySingleplayer = false;
 };

@@ -66,6 +66,7 @@
 #include "minecraft/launch/LauncherPartLaunch.h"
 #include "minecraft/launch/ModMinecraftJar.h"
 #include "minecraft/launch/PrintInstanceInfo.h"
+#include "gameoptions/SharedGameOptionsStep.h"  // pickle-gameoptions
 #include "minecraft/launch/ReconstructAssets.h"
 #include "minecraft/launch/ScanModFolders.h"
 #include "minecraft/launch/VerifyJavaInstall.h"
@@ -248,6 +249,10 @@ void MinecraftInstance::loadSpecificSettings()
     m_settings->registerSetting("JoinServerOnLaunch", false);
     m_settings->registerSetting("JoinServerOnLaunchAddress", "");
     m_settings->registerSetting("JoinWorldOnLaunch", "");
+
+    // pickle-gameoptions
+    m_settings->registerSetting("UseSharedGameOptions", true);
+    m_settings->registerSetting("SharedGameOptionsLastSeen", "");  // the instance's values when the launcher last looked (JSON)
 
     // Use account for instance, this does not have a global override
     m_settings->registerSetting("UseAccountForInstance", false);
@@ -1230,6 +1235,8 @@ LaunchTask* MinecraftInstance::createLaunchTask(AuthSessionPtr session, Minecraf
     {
         process->appendStep(makeShared<ReconstructAssets>(pptr));
     }
+
+    process->appendStep(makeShared<SharedGameOptionsStep>(pptr));  // pickle-gameoptions: last, the jar is there and nothing else writes
 
     {
         // actually launch the game

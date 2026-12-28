@@ -40,6 +40,8 @@
 #include "ui_MinecraftSettingsWidget.h"
 
 #include <QFileDialog>
+#include <QTabBar>
+#include <algorithm>
 #include "Application.h"
 #include "BuildConfig.h"
 #include "Json.h"
@@ -47,6 +49,7 @@
 #include "minecraft/WorldList.h"
 #include "minecraft/auth/AccountList.h"
 #include "settings/Setting.h"
+#include "ui/widgets/SharedGameOptionsBox.h"  // pickle-gameoptions
 
 MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QWidget* parent)
     : QWidget(parent), m_instance(std::move(instance)), m_ui(new Ui::MinecraftSettingsWidget)
@@ -57,6 +60,7 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
         m_ui->settingsTabs->removeTab(1);
 
         m_ui->openGlobalSettingsButton->setVisible(false);
+        m_ui->globalSettingsLabel->hide();  // pickle-library: was the button's description
         m_ui->instanceAccountGroupBox->hide();
         m_ui->serverJoinGroupBox->hide();
         m_ui->globalDataPacksGroupBox->hide();
@@ -96,7 +100,7 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
             m_ui->serverJoinAddressButton->setStyleSheet("QRadioButton::indicator { width: 0px; height: 0px; }");
         }
 
-        connect(m_ui->openGlobalSettingsButton, &QCommandLinkButton::clicked, this, &MinecraftSettingsWidget::openGlobalSettings);
+        connect(m_ui->openGlobalSettingsButton, &QPushButton::clicked, this, &MinecraftSettingsWidget::openGlobalSettings);
         connect(m_ui->serverJoinAddressButton, &QAbstractButton::toggled, m_ui->serverJoinAddress, &QWidget::setEnabled);
         connect(m_ui->worldJoinButton, &QAbstractButton::toggled, m_ui->worldsCb, &QWidget::setEnabled);
 
@@ -144,7 +148,33 @@ MinecraftSettingsWidget::MinecraftSettingsWidget(MinecraftInstance* instance, QW
     connect(m_ui->useNativeOpenALCheck, &QAbstractButton::toggled, m_ui->lineEditOpenALPath, &QWidget::setEnabled);
     connect(m_ui->useNativeGLFWCheck, &QAbstractButton::toggled, m_ui->lineEditGLFWPath, &QWidget::setEnabled);
 
+    m_sharedGameOptions = new SharedGameOptionsBox(m_instance, this);  // pickle-gameoptions
+    m_ui->verticalLayout_5->insertWidget(0, m_sharedGameOptions);
+
+    connect(APPLICATION->settings()->getSetting("ShowAdvancedSettings").get(), &Setting::SettingChanged, this,
+            &MinecraftSettingsWidget::showAdvancedTabs);  // pickle-library
+
     loadSettings();
+    showAdvancedTabs();
+}
+
+// pickle-library: tabs most players never need. An instance that overrides one of them always shows it.
+void MinecraftSettingsWidget::showAdvancedTabs()
+{
+    const bool advanced = APPLICATION->settings()->get("ShowAdvancedSettings").toBool();
+    const auto overrides = [this](std::initializer_list<const char*> names) {
+        return m_instance != nullptr &&
+               std::any_of(names.begin(), names.end(), [this](const char* name) { return m_instance->settings()->get(name).toBool(); });
+    };
+    const auto show = [this](QWidget* tab, bool visible) { m_ui->settingsTabs->setTabVisible(m_ui->settingsTabs->indexOf(tab), visible); };
+    show(m_ui->tweaksPage, advanced || overrides({ "OverrideLegacySettings", "OverrideNativeWorkarounds", "OverridePerformance" }));
+    show(m_ui->customCommandsPage, advanced || overrides({ "OverrideCommands" }));
+    show(m_ui->environmentVariablesPage, advanced || overrides({ "OverrideEnv" }));
+
+    int visible = 0;
+    for (int i = 0; i < m_ui->settingsTabs->count(); ++i)
+        visible += m_ui->settingsTabs->isTabVisible(i);
+    m_ui->settingsTabs->tabBar()->setVisible(visible > 1);  // a lone tab says nothing
 }
 
 MinecraftSettingsWidget::~MinecraftSettingsWidget()
@@ -160,6 +190,8 @@ void MinecraftSettingsWidget::loadSettings()
         settings = m_instance->settings();
     else
         settings = APPLICATION->settings();
+
+    m_sharedGameOptions->load();  // pickle-gameoptions
 
     // Game Window
     m_ui->windowSizeGroupBox->setChecked(m_instance == nullptr || settings->get("OverrideWindow").toBool() ||
@@ -314,6 +346,8 @@ void MinecraftSettingsWidget::saveSettings()
         settings = m_instance->settings();
     else
         settings = APPLICATION->settings();
+
+    m_sharedGameOptions->save();  // pickle-gameoptions
 
     // Console
     bool console = m_instance == nullptr || m_ui->consoleSettingsBox->isChecked();

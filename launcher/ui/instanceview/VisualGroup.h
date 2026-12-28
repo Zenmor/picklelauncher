@@ -76,7 +76,7 @@ struct VisualGroup {
     int totalHeight() const;
 
     /// height of the group header, in pixels
-    static int headerHeight();
+    int headerHeight() const;  // pickle-library: was static, now depends on the view
 
     /// height of the group content, in pixels
     int contentHeight() const;

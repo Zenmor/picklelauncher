@@ -135,17 +135,15 @@ void VersionListView::paintInfoLabel(QPaintEvent* event) const
     // calculate the rect for the overlay
     QPainter painter(viewport());
     painter.setRenderHint(QPainter::Antialiasing, true);
-    QFont font("sans", 20);
-    font.setBold(true);
+    // pickle-library: quiet muted text in the theme's font instead of a light box with large bold text
+    QFont font = QApplication::font();
+    font.setPixelSize(14);
 
     QRect bounds = viewport()->geometry();
     bounds.moveTop(0);
     auto innerBounds = bounds;
     innerBounds.adjust(10, 10, -10, -10);
 
-    QColor background = QApplication::palette().color(QPalette::WindowText);
-    QColor foreground = QApplication::palette().color(QPalette::Base);
-    foreground.setAlpha(190);
     painter.setFont(font);
     auto fontMetrics = painter.fontMetrics();
     auto textRect = fontMetrics.boundingRect(innerBounds, Qt::AlignHCenter | Qt::TextWordWrap, emptyString);
@@ -159,11 +157,7 @@ void VersionListView::paintInfoLabel(QPaintEvent* event) const
         return;
     }
 
-    painter.setBrush(QBrush(background));
-    painter.setPen(foreground);
-    painter.drawRoundedRect(wrapRect, 5.0, 5.0);
-
-    painter.setPen(foreground);
+    painter.setPen(QApplication::palette().color(QPalette::PlaceholderText));  // pickle-library
     painter.setFont(font);
     painter.drawText(textRect, Qt::AlignHCenter | Qt::TextWordWrap, emptyString);
 }

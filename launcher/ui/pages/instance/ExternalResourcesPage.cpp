@@ -44,7 +44,9 @@
 
 #include <QHeaderView>
 #include <QKeyEvent>
+#include <QLabel>       // pickle-library
 #include <QMenu>
+#include <QVBoxLayout>  // pickle-library
 #include <algorithm>
 
 ExternalResourcesPage::ExternalResourcesPage(BaseInstance* instance, ResourceFolderModel* model, QWidget* parent)
@@ -104,6 +106,20 @@ ExternalResourcesPage::ExternalResourcesPage(BaseInstance* instance, ResourceFol
     connect(selection_model, &QItemSelectionModel::selectionChanged, this, [this] { updateActions(); });
     connect(m_model, &ResourceFolderModel::rowsInserted, this, [this] { updateActions(); });
     connect(m_model, &ResourceFolderModel::rowsRemoved, this, [this] { updateActions(); });
+
+    // pickle-library: an empty folder showed a blank table; say what to do instead
+    auto* empty = new QLabel(tr("Nothing here yet. Use the Download button, or drop files here."), ui->treeView->viewport());
+    empty->setAlignment(Qt::AlignCenter);
+    empty->setWordWrap(true);
+    empty->setForegroundRole(QPalette::PlaceholderText);
+    empty->setAttribute(Qt::WA_TransparentForMouseEvents);  // drops and clicks still reach the list
+    auto* emptyLayout = new QVBoxLayout(ui->treeView->viewport());
+    emptyLayout->addWidget(empty);
+    const auto updateEmpty = [this, empty] { empty->setVisible(m_model->rowCount() == 0); };
+    connect(m_model, &ResourceFolderModel::rowsInserted, empty, updateEmpty);
+    connect(m_model, &ResourceFolderModel::rowsRemoved, empty, updateEmpty);
+    connect(m_model, &ResourceFolderModel::modelReset, empty, updateEmpty);
+    updateEmpty();
 
     auto viewHeader = ui->treeView->header();
     viewHeader->setContextMenuPolicy(Qt::CustomContextMenu);

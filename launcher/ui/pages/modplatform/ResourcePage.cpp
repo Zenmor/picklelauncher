@@ -53,6 +53,7 @@
 #include "Application.h"
 #include "ui/dialogs/ResourceDownloadDialog.h"
 #include "ui/pages/modplatform/ResourceModel.h"
+#include "ui/library/LoadingSkeleton.h"  // pickle-library
 #include "ui/widgets/ProjectItem.h"
 
 namespace ResourceDownload {
@@ -90,6 +91,8 @@ ResourcePage::ResourcePage(ResourceDownloadDialog* parent, BaseInstance& baseIns
 
     connect(m_ui->packView, &QAbstractItemView::doubleClicked, this, &ResourcePage::onResourceToggle);
     connect(delegate, &ProjectItemDelegate::checkboxClicked, this, &ResourcePage::onResourceToggle);
+    // pickle-library: placeholder rows while the list loads (the subclass sets m_model after this constructor)
+    LoadingSkeleton::attach(m_ui->packView, [this] { return m_model && m_model->hasActiveSearchJob(); });
 }
 
 ResourcePage::~ResourcePage()
@@ -113,6 +116,7 @@ void ResourcePage::openedImpl()
     //: String in the search bar of the mod downloading dialog
     m_ui->searchEdit->setPlaceholderText(tr("Search for %1...").arg(resourcesString()));
     m_ui->resourceSelectionButton->setText(tr("Select %1 for download").arg(resourceString()));
+    m_ui->packDescription->setPlaceholderText(tr("Select a %1 to see its description.").arg(resourceString()));  // pickle-library
 
     updateSelectionButton();
     if (!m_suppressInitialSearch) {

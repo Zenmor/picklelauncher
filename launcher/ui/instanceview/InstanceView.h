@@ -47,6 +47,8 @@ struct InstanceViewRoles {
     enum { GroupRole = Qt::UserRole, ProgressValueRole, ProgressMaximumRole };
 };
 
+class QVariantAnimation;  // pickle-library
+
 class InstanceView : public QAbstractItemView {
     Q_OBJECT
 
@@ -79,6 +81,13 @@ class InstanceView : public QAbstractItemView {
 
     int spacing() const { return m_spacing; };
     void setPaintCat(bool visible);
+    // pickle-library: item width per column, full-width rows (list mode) and hidden group headers (no grouping)
+    void setItemWidth(int width);
+    void setFullWidthItems(bool on);
+    void setSpacing(int spacing);  // pickle-library: list rows touch (0), cards and tiles keep the default 5
+    void setGroupHeadersVisible(bool on);
+    bool groupHeadersVisible() const { return m_groupHeadersVisible; }
+    void setEmptyText(const QString& text);  // pickle-library: shown instead of the welcome text when there is nothing to show
 
    public slots:
     virtual void updateGeometries() override;
@@ -102,6 +111,7 @@ class InstanceView : public QAbstractItemView {
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;  // pickle-library
     void resizeEvent(QResizeEvent* event) override;
 
     void dragEnterEvent(QDragEnterEvent* event) override;
@@ -126,10 +136,15 @@ class InstanceView : public QAbstractItemView {
     int m_categoryMargin = 5;
     int m_spacing = 5;
     int m_itemWidth = 100;
+    bool m_fullWidthItems = false;       // pickle-library
+    bool m_groupHeadersVisible = true;  // pickle-library
+    QString m_emptyText;                // pickle-library
     int m_currentItemsPerRow = -1;
     int m_currentCursorColumn = -1;
     mutable QCache<int, QRect> m_geometryCache;
     CatPainter* m_cat = nullptr;
+    QVariantAnimation* m_scrollAnimation = nullptr;  // pickle-library: wheel scrolling
+    int m_scrollTarget = 0;                          // pickle-library
 
     // point where the currently active mouse action started in geometry coordinates
     QPoint m_pressedPosition;

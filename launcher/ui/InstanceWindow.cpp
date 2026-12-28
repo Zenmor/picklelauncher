@@ -39,6 +39,7 @@
 
 #include <QCloseEvent>
 #include <QHBoxLayout>
+#include <QVBoxLayout>  // pickle-library
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScrollBar>
@@ -48,10 +49,15 @@
 #include "InstancePageProvider.h"
 
 #include "icons/IconList.h"
+#include "ui/library/InstanceChrome.h"  // pickle-library
 
 InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainWindow(parent), m_instance(instance)
 {
     setAttribute(Qt::WA_DeleteOnClose);
+    // pickle-library: made with a parent it is a page of the main window (MainWindow::showInstancePage), not a window
+    m_embedded = parent != nullptr;
+    if (m_embedded)
+        setWindowFlags(Qt::Widget);
 
     auto icon = APPLICATION->icons()->getIcon(m_instance->iconKey());
     QString windowTitle = tr("Console window for ") + m_instance->name();
@@ -65,56 +71,33 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
     // Add page container
     {
         auto provider = std::make_shared<InstancePageProvider>(m_instance);
-        m_container = new PageContainer(provider.get(), "console", this);
+        // pickle-library: opens on Content (on the log while the game runs); InstanceChrome's header and tabs replace the page list,
+        // the page title and the button row (Help, Launch, Kill, Close)
+        m_container = new PageContainer(provider.get(), m_instance->isRunning() ? "console" : "mods", this);
         m_container->setParentContainer(this);
-        setCentralWidget(m_container);
+        m_container->hidePageList();
+        m_container->hideHeader();
+        m_container->setContentsMargins(27, 8, 27, 12);  // the page lines up with the header and the switch
+        auto* page = new QWidget(this);
+        page->setObjectName(QStringLiteral("instancePage"));  // before its children are polished: pickle.qss styles the pages under it
+        auto* column = new QVBoxLayout(page);
+        column->setContentsMargins(0, 0, 0, 0);
+        column->setSpacing(0);
+        m_chrome = new InstanceChrome(m_instance, m_container, page);
+        m_chrome->setEmbedded(m_embedded);
+        connect(m_chrome, &InstanceChrome::backRequested, this, &QWidget::close);
+        connect(m_chrome, &InstanceChrome::popOutRequested, this, &InstanceWindow::popOut);
+        column->addWidget(m_chrome);
+        column->addWidget(m_container, 1);
+        setCentralWidget(page);
         setContentsMargins(0, 0, 0, 0);
-    }
-
-    // Add custom buttons to the page container layout.
-    {
-        auto horizontalLayout = new QHBoxLayout(this);
-        horizontalLayout->setObjectName(QStringLiteral("horizontalLayout"));
-        horizontalLayout->setContentsMargins(0, 0, 6, 6);
-
-        auto btnHelp = new QPushButton(this);
-        btnHelp->setText(tr("Help"));
-        horizontalLayout->addWidget(btnHelp);
-        connect(btnHelp, &QPushButton::clicked, m_container, &PageContainer::help);
-
-        auto spacer = new QSpacerItem(40, 20, QSizePolicy::Expanding, QSizePolicy::Minimum);
-        horizontalLayout->addSpacerItem(spacer);
-
-        m_launchButton = new QToolButton(this);
-        m_launchButton->setText(tr("&Launch"));
-        m_launchButton->setToolTip(tr("Launch the instance"));
-        m_launchButton->setPopupMode(QToolButton::MenuButtonPopup);
-        m_launchButton->setMinimumWidth(80);  // HACK!!
-        horizontalLayout->addWidget(m_launchButton);
-        connect(m_launchButton, &QPushButton::clicked, this, [this] { APPLICATION->launch(m_instance); });
-
-        m_killButton = new QPushButton(this);
-        m_killButton->setText(tr("&Kill"));
-        m_killButton->setToolTip(tr("Kill the running instance"));
-        m_killButton->setShortcut(QKeySequence(tr("Ctrl+K")));
-        horizontalLayout->addWidget(m_killButton);
-        connect(m_killButton, &QPushButton::clicked, this, [this] { APPLICATION->kill(m_instance); });
-
-        updateButtons();
-
-        m_closeButton = new QPushButton(this);
-        m_closeButton->setText(tr("Close"));
-        horizontalLayout->addWidget(m_closeButton);
-        connect(m_closeButton, &QPushButton::clicked, this, &QMainWindow::close);
-
-        m_container->addButtons(horizontalLayout);
 
         connect(m_instance, &BaseInstance::profilerChanged, this, &InstanceWindow::updateButtons);
         connect(APPLICATION, &Application::globalSettingsApplied, this, &InstanceWindow::updateButtons);
     }
 
     // restore window state
-    {
+    if (!m_embedded) {  // pickle-library: a page has the main window's size
         auto base64State = APPLICATION->settings()->get("ConsoleWindowState").toString().toUtf8();
         restoreState(QByteArray::fromBase64(base64State));
         auto base64Geometry = APPLICATION->settings()->get("ConsoleWindowGeometry").toString().toUtf8();
@@ -139,7 +122,21 @@ InstanceWindow::InstanceWindow(BaseInstance* instance, QWidget* parent) : QMainW
         static_cast<ManagedPackPage*>(m_container->getPage("managed_pack"))->setInstanceWindow(this);
     }
 
+    if (!m_embedded)  // pickle-library: the main window shows its page
+        show();
+}
+
+void InstanceWindow::popOut()  // pickle-library
+{
+    if (!m_embedded)
+        return;
+    m_embedded = false;
+    setParent(nullptr, Qt::Window);  // leaves the main window's page stack
+    m_chrome->setEmbedded(false);
+    restoreState(QByteArray::fromBase64(APPLICATION->settings()->get("ConsoleWindowState").toString().toUtf8()));
+    restoreGeometry(QByteArray::fromBase64(APPLICATION->settings()->get("ConsoleWindowGeometry").toString().toUtf8()));
     show();
+    emit poppedOut();
 }
 
 void InstanceWindow::on_instanceStatusChanged(BaseInstance::Status, BaseInstance::Status newStatus)
@@ -152,16 +149,7 @@ void InstanceWindow::on_instanceStatusChanged(BaseInstance::Status, BaseInstance
 
 void InstanceWindow::updateButtons()
 {
-    m_launchButton->setEnabled(m_instance->canLaunch());
-    m_killButton->setEnabled(m_instance->isRunning());
-
-    QMenu* launchMenu = m_launchButton->menu();
-    if (launchMenu)
-        launchMenu->clear();
-    else
-        launchMenu = new QMenu(this);
-    m_instance->populateLaunchMenu(launchMenu);
-    m_launchButton->setMenu(launchMenu);
+    m_chrome->refresh();  // pickle-library: Launch or Kill, the launch menu, the tabs
 }
 
 void InstanceWindow::instanceLaunchTaskChanged(LaunchTask* proc)
@@ -171,10 +159,10 @@ void InstanceWindow::instanceLaunchTaskChanged(LaunchTask* proc)
 
 void InstanceWindow::runningStateChanged(bool running)
 {
-    updateButtons();
     m_container->refreshContainer();
+    updateButtons();  // pickle-library: after the container, so the tabs see the pages it shows now
     if (running) {
-        selectPage("log");
+        selectPage("console");  // pickle-library: the log page's id ("log" matched no page)
     }
 }
 
@@ -189,8 +177,10 @@ void InstanceWindow::closeEvent(QCloseEvent* event)
         return;
     }
 
-    APPLICATION->settings()->set("ConsoleWindowState", QString::fromUtf8(saveState().toBase64()));
-    APPLICATION->settings()->set("ConsoleWindowGeometry", QString::fromUtf8(saveGeometry().toBase64()));
+    if (!m_embedded) {  // pickle-library: a page's geometry is the main window's
+        APPLICATION->settings()->set("ConsoleWindowState", QString::fromUtf8(saveState().toBase64()));
+        APPLICATION->settings()->set("ConsoleWindowGeometry", QString::fromUtf8(saveGeometry().toBase64()));
+    }
     emit isClosing();
     event->accept();
 }
@@ -207,7 +197,9 @@ QString InstanceWindow::instanceId()
 
 bool InstanceWindow::selectPage(QString pageId)
 {
-    return m_container->selectPage(pageId);
+    const bool selected = m_container->selectPage(pageId);
+    m_chrome->syncSelection();  // pickle-library
+    return selected;
 }
 
 void InstanceWindow::refreshContainer()

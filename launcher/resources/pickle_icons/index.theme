@@ -1,0 +1,11 @@
+[Icon Theme]
+Name=Pickle
+Comment=Line icons of the Pickle library (dark mode)
+Inherits=flat_white
+Directories=scalable
+
+[scalable]
+Size=48
+Type=Scalable
+MinSize=16
+MaxSize=256

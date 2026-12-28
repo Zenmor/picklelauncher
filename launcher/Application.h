@@ -57,6 +57,7 @@ class InstanceWindow;
 class MainWindow;
 class ViewLogWindow;
 class SetupWizard;
+class BasePageProvider;  // pickle-library
 class GenericPageProvider;
 class QFile;
 class HttpMetaCache;
@@ -194,6 +195,7 @@ class Application : public QApplication {
     void updateIsRunning(bool running);
     bool updatesAreAllowed();
 
+    BasePageProvider* globalSettingsProvider() const;  // pickle-library: the Settings page of the main window
     void ShowGlobalSettings(class QWidget* parent, QString open_page = QString());
 
     bool updaterEnabled();
